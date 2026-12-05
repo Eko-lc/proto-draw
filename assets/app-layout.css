@@ -1,0 +1,617 @@
+/*
+ * proto-draw 布局骨架（app-layout.css）
+ *
+ * 两栏应用式结构：左站点树 / 右内容舞台。
+ * 右内容内：需求说明-PRD、proto-gen 式「桌面/移动原型 + 功能概览」单元。
+ * 颜色一律 var() 引用 theme.css token；原型内部组件复用 shared.css，不在本文件重复。
+ *
+ * 命名前缀 pd-（proto-draw）。注入标记：@proto-draw:layout。
+ * 页面自有样式写在标记块之外，注入不会碰。
+ */
+
+:root {
+  --pd-tree-w: 232px;
+  --pd-rail-w: 44px;
+  --pd-space-1: 4px;
+  --pd-space-2: 8px;
+  --pd-space-3: 12px;
+  --pd-space-4: 16px;
+  --pd-space-5: 20px;
+  --pd-space-6: 24px;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  /* 覆盖 shared.css 的桌面演示页样式：评审壳是全屏应用，不使用页面内边距 */
+  font-family: var(--font-sans);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 13px;
+  overflow: hidden;
+  margin: 0;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  line-height: 1.5;
+}
+
+/* ══════════ 两栏舞台 ══════════ */
+.pd-stage {
+  position: relative; display: grid;
+  grid-template-columns: var(--pd-tree-w) minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  transition: grid-template-columns .18s ease;
+}
+.pd-stage[data-tree="collapsed"] { grid-template-columns: var(--pd-rail-w) minmax(0, 1fr); }
+
+/* ══════════ 左栏收缩开关 ══════════ */
+.pd-side-toggle {
+  flex: none; width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: var(--radius-chip);
+  background: var(--muted); color: var(--text-2); cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s; padding: 0; line-height: 1;
+}
+.pd-side-toggle:hover { color: var(--primary); border-color: var(--primary); background: var(--primary-light); }
+.pd-side-toggle svg { width: 14px; height: 14px; }
+.pd-stage[data-tree="collapsed"] .pd-tree > *:not(.pd-tree-collapse-slot) { display: none; }
+.pd-tree-collapse-slot { display: none; }
+.pd-stage[data-tree="collapsed"] .pd-tree-collapse-slot {
+  display: flex; align-items: center; justify-content: flex-start;
+  flex: 1; flex-direction: column; padding-top: var(--pd-space-3);
+}
+
+/* ══════════ 左栏：品牌、站点树、全局动作 ══════════ */
+.pd-tree {
+  background: var(--background); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+}
+.pd-tree-brand {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 14px 12px 12px; border-bottom: 1px solid var(--border);
+}
+.pd-logo {
+  width: 32px; height: 32px; border-radius: var(--radius-chip);
+  flex: none;
+  background: linear-gradient(135deg, var(--primary) 0%, color-mix(in oklch, var(--primary) 60%, white) 100%);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--primary-foreground); font-size: 16px;
+  box-shadow: 0 2px 6px color-mix(in oklch, var(--primary) 25%, transparent);
+}
+.pd-brand-copy { flex: 1; min-width: 0; }
+.pd-brand-copy h1 {
+  margin: 0; font-size: 14px; font-weight: 700; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pd-brand-copy p {
+  margin: 3px 0 0; font-size: 10.5px; color: var(--text-3); line-height: 1.4;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pd-brand-copy p b { color: var(--accent-foreground); font-weight: 600; }
+.pd-brand-copy p i { font-style: normal; color: var(--text-3); margin: 0 3px; }
+
+.pd-tree-head { flex: none; padding: 12px; border-bottom: 1px solid var(--border); }
+.pd-tree-title {
+  display: flex; align-items: center; gap: 7px; font-size: 10.5px; font-weight: 700;
+  color: var(--text-3); letter-spacing: .8px; text-transform: uppercase;
+}
+.pd-tree-title .proj {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0;
+  text-transform: none; color: var(--text-3); font-weight: 400;
+  background: var(--muted); border-radius: var(--radius-chip); padding: 2px 7px;
+}
+.pd-tree-search {
+  display: flex; align-items: center; gap: 6px; margin-top: var(--pd-space-2);
+  border: 1px solid var(--border); border-radius: var(--radius-chip); padding: 5px 9px;
+  background: var(--muted); transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.pd-tree-search:focus-within {
+  border-color: var(--primary); background: var(--background);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent);
+}
+.pd-tree-search input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+  font-size: 12px; color: var(--foreground); font-family: var(--font-sans);
+}
+.pd-tree-search input::placeholder { color: var(--text-3); }
+.pd-tree-search .cnt { flex: none; font-family: var(--font-mono); font-size: 9.5px; color: var(--text-3); white-space: nowrap; }
+
+.pd-tree-nav { flex: 1; overflow: auto; padding: 10px 8px 20px; }
+.pd-tree-group {
+  font-size: 10px; font-weight: 700; color: var(--text-3);
+  letter-spacing: 1px; text-transform: uppercase;
+  padding: 12px 8px 5px;
+}
+.pd-tnode {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 9px;
+  border-radius: var(--radius-chip); cursor: pointer; user-select: none;
+  color: var(--foreground); line-height: 1.25; position: relative; font-size: 12.5px;
+  transition: background .1s; margin-bottom: 2px;
+}
+.pd-tnode:hover { background: var(--accent); }
+.pd-tnode:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pd-tnode.active {
+  background: color-mix(in oklch, var(--primary) 14%, var(--background));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 30%, transparent);
+  font-weight: 600;
+}
+.pd-tnode.active .name { color: var(--accent-foreground); }
+.pd-tnode .ico { flex: none; width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.pd-tnode .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-tnode .name mark { background: var(--warning-muted); color: var(--warning); border-radius: 2px; padding: 0 1px; }
+.pd-tnode.dim { display: none; }
+.pd-tree-actions {
+  flex: none; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px 12px; border-top: 1px solid var(--border); background: var(--muted);
+}
+.pd-status {
+  min-height: 24px;
+  font-size: 10.5px; color: var(--text-3); white-space: nowrap;
+  padding: 3px 8px; border-radius: var(--radius-chip);
+  background: var(--background); border: 1px solid var(--border);
+  overflow: hidden; text-overflow: ellipsis;
+}
+.pd-status.is-dirty { color: var(--warning); border-color: var(--warning-border); background: var(--warning-muted); }
+.pd-tree-actions-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.pd-tree-actions .pd-zbtn {
+  min-height: 32px; justify-content: center; display: inline-flex; align-items: center;
+  padding-inline: 8px; font-family: var(--font-sans);
+}
+.pd-tree-actions [data-pd-save-original] {
+  background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); font-weight: 600;
+}
+.pd-tree-actions [data-pd-save-original]:hover {
+  background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-foreground);
+}
+.pd-tree-actions [data-pd-save-as] { width: 100%; }
+.pd-tree-foot {
+  flex: none; padding: 7px 14px; border-top: 1px solid var(--border);
+  font-size: 10px; color: var(--text-3); background: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pd-tree-editable { cursor: text; }
+.pd-tnode .pd-tree-editable, .pd-tree-actions button .pd-tree-editable { cursor: inherit; }
+.pd-tree .pd-tree-editable[contenteditable] { cursor: text; user-select: text; outline-offset: -1px; }
+
+/* ══════════ 右侧内容舞台 ══════════ */
+.pd-main { display: flex; flex-direction: column; overflow: hidden; background: var(--muted); min-width: 0; }
+.pd-sites { flex: 1; overflow: hidden; position: relative; min-width: 0; }
+.pd-site { display: none; height: 100%; overflow: auto; }
+.pd-site.active { display: block; }
+/* 滚动传递到右侧原型站为止，左导航留在原位。 */
+.pd-site[data-type="proto"] { overscroll-behavior: contain; }
+.pd-site[data-type="prd"] { overflow: hidden; }
+
+/* ── 旧版 HTML 重注入时使用的需求说明站样式 ── */
+.pd-req-body { padding: clamp(20px, 3vw, 34px) clamp(20px, 4vw, 48px) 64px; max-width: 1120px; }
+.pd-req-hero { margin-bottom: 18px; }
+.pd-req-hero h2 { font-size: 17px; font-weight: 700; margin: 0 0 4px; }
+.pd-req-hero p { font-size: 12px; color: var(--text-2); margin: 0; }
+
+.pd-req-field {
+  background: var(--background); border: 1px solid var(--border);
+  border-radius: var(--radius-card); padding: 14px 18px; margin-bottom: 14px;
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 4%, transparent);
+}
+.pd-req-field > .pd-field-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10.5px; font-weight: 700; color: var(--primary);
+  letter-spacing: .8px; text-transform: uppercase; margin-bottom: 8px;
+}
+.pd-req-field > .pd-field-tag .req { color: var(--warning); font-size: 9px; letter-spacing: 0; }
+.pd-req-field[data-edit] { cursor: text; }
+.pd-req-field ul { padding-left: 18px; margin: 0; line-height: 1.8; font-size: 12.8px; }
+.pd-req-field p { margin: 0; line-height: 1.8; font-size: 12.8px; }
+
+/* ── mermaid 图卡（需求说明 / PRD 内共用） ── */
+.pd-flow-card {
+  background: var(--background); border: 1px solid var(--border);
+  border-radius: var(--radius-card); margin-bottom: 14px; overflow: hidden;
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 4%, transparent);
+}
+.pd-flow-card__head {
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.pd-flow-card__name { font-size: 13px; font-weight: 650; }
+.pd-flow-card__badge {
+  font-size: 9px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-chip);
+  border: 1px solid var(--border); color: var(--text-3); white-space: nowrap;
+}
+.pd-flow-card__badge.req { color: var(--warning); border-color: var(--warning-border); background: var(--warning-muted); }
+.pd-flow-card__actions { margin-left: auto; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
+.pd-flow-card:hover .pd-flow-card__actions,
+.pd-flow-card.is-editing .pd-flow-card__actions { opacity: 1; }
+.pd-flow-action {
+  font-size: 11px; padding: 3px 10px; border-radius: var(--radius-chip); cursor: pointer;
+  border: 1px solid var(--border); background: var(--background); color: var(--text-2);
+  transition: all .12s; white-space: nowrap; font-family: var(--font-sans);
+}
+.pd-flow-action:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+/* stage 光标 zoom-in：单击图全屏查看（运行时绑定，300ms 与双击编辑消歧） */
+.pd-flow-card__stage {
+  padding: 18px; min-height: 120px; display: flex; align-items: center; justify-content: center;
+  overflow: auto; max-height: 520px; cursor: zoom-in;
+}
+.pd-flow-card__stage svg { max-width: 100%; height: auto; }
+.pd-flow-card__error {
+  padding: 10px 16px; color: var(--destructive);
+  background: color-mix(in oklch, var(--destructive) 6%, var(--background));
+  border-top: 1px solid var(--destructive);
+  font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap;
+}
+.pd-flow-card__editor { border-top: 1px solid var(--border); }
+.pd-flow-card__editor textarea {
+  width: 100%; min-height: 180px; border: none; outline: none; resize: vertical;
+  padding: 12px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.6;
+  background: var(--muted); color: var(--foreground); display: block;
+}
+.pd-flow-card__bar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  border-top: 1px solid var(--border); background: var(--background);
+}
+.pd-flow-card__hint { font-size: 11px; color: var(--text-3); }
+.pd-flow-card__bar-actions { margin-left: auto; display: flex; gap: 6px; }
+.pd-flow-card__draft {
+  font-size: 10.5px; padding: 2px 9px; border-radius: var(--radius-full);
+  border: 1px dashed var(--warning-border); background: var(--warning-muted);
+  color: var(--warning); cursor: pointer; white-space: nowrap; font-family: var(--font-sans);
+}
+
+/* ── proto-gen 式原型站：section-label + 原型窗口 + sticky 功能概览 ── */
+.pd-proto-body {
+  min-height: 100%; padding: 26px clamp(18px, 2.4vw, 34px) 48px;
+  overflow: visible;
+}
+.pd-proto-stack {
+  width: max-content; min-width: 100%; padding-bottom: 24px;
+}
+.pd-proto-meta {
+  position: sticky; left: 0; z-index: 8;
+  width: min(100%, calc(100vw - var(--pd-tree-w) - 28px));
+  max-width: none; min-height: 34px;
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+}
+.pd-stage[data-tree="collapsed"] .pd-proto-meta {
+  width: min(100%, calc(100vw - var(--pd-rail-w) - 28px));
+}
+.pd-site[data-device="mobile"] .pd-proto-meta { width: min(100%, 774px); }
+.pd-proto-meta .section-label { padding-left: 4px; }
+.pd-proto-title {
+  min-width: 0; font-size: 13px; font-weight: 600; color: var(--foreground);
+  white-space: nowrap;
+}
+.pd-proto-title .edit-hint { margin-left: 8px; font-size: 10.5px; color: var(--text-3); font-weight: 400; }
+.pd-proto-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.pd-proto-body .proto-with-prd { margin: 0; }
+.pd-proto-body .prd-panel-wrap { top: 26px; }
+.pd-proto-body .macos-window,
+.pd-proto-body .mobile-frame { flex: none; }
+.pd-zbtn {
+  font-size: 11px; padding: 3.5px 10px; border-radius: var(--radius-chip);
+  border: 1px solid var(--border); background: var(--background); color: var(--text-2);
+  cursor: pointer; transition: all .12s; white-space: nowrap; font-family: var(--font-mono);
+}
+.pd-zbtn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.pd-orig-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; padding: 3.5px 11px; border-radius: var(--radius-chip);
+  border: 1px solid var(--warning-border); background: var(--warning-muted);
+  color: var(--warning); cursor: pointer; transition: all .12s; white-space: nowrap;
+  font-family: var(--font-sans); font-weight: 600;
+}
+.pd-orig-btn:hover { border-color: var(--warning); background: color-mix(in oklch, var(--warning) 12%, var(--background)); }
+
+/* 原型内可编辑提示 */
+.pd-proto-body .macos-window [contenteditable="true"], .pd-proto-body .macos-window [contenteditable="plaintext-only"],
+.pd-proto-body .mobile-frame [contenteditable="true"], .pd-proto-body .mobile-frame [contenteditable="plaintext-only"] {
+  outline: 2px dashed var(--primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+  background: color-mix(in oklch, var(--primary) 5%, transparent);
+  cursor: text;
+}
+.pd-proto-body .macos-window .pd-edit-hover:hover,
+.pd-proto-body .mobile-frame .pd-edit-hover:hover {
+  outline: 1.5px dashed color-mix(in oklch, var(--primary) 45%, transparent);
+  outline-offset: 2px; border-radius: 3px;
+}
+
+/* ── d 区：PRD 站 ── */
+.pd-prd-body { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.pd-prd-toolbar {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  background: var(--background); border-bottom: 1px solid var(--border);
+}
+.pd-prd-toolbar .title { font-size: 13px; font-weight: 650; }
+.pd-prd-toolbar .sub { font-size: 11px; color: var(--text-3); }
+.pd-prd-modes { margin-left: auto; display: flex; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-chip); padding: 2px; }
+.pd-prd-mode {
+  font-size: 11px; padding: 4px 12px; border-radius: var(--radius-chip); cursor: pointer;
+  border: none; background: transparent; color: var(--text-2); font-family: var(--font-sans);
+}
+.pd-prd-mode.on { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.pd-prd-view { flex: 1; overflow: auto; padding: 24px 32px 80px; }
+.pd-prd-paper {
+  max-width: 860px; margin: 0 auto; background: var(--background);
+  border: 1px solid var(--border); border-radius: var(--radius-card);
+  padding: 36px 44px; box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 4%, transparent);
+}
+.pd-prd-editor { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+.pd-prd-editor.on { display: flex; }
+.pd-prd-editor textarea {
+  flex: 1; border: none; outline: none; resize: none;
+  padding: 16px 24px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7;
+  background: var(--background); color: var(--foreground); display: block;
+}
+.pd-prd-editor .pd-flow-card__bar { flex: none; }
+
+/* markdown 渲染样式 */
+.pd-md h1 { font-size: 20px; font-weight: 750; margin: 0 0 6px; letter-spacing: .2px; }
+.pd-md h2 { font-size: 16px; font-weight: 700; margin: 26px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.pd-md h3 { font-size: 13.5px; font-weight: 650; margin: 18px 0 8px; color: var(--accent-foreground); }
+.pd-md p { font-size: 12.8px; line-height: 1.85; margin: 8px 0; color: var(--foreground); }
+.pd-md ul, .pd-md ol { padding-left: 22px; margin: 8px 0; line-height: 1.85; font-size: 12.8px; }
+.pd-md li { margin: 3px 0; }
+.pd-md li b { color: var(--foreground); }
+.pd-md blockquote {
+  margin: 12px 0; padding: 10px 16px; border-left: 3px solid var(--primary);
+  background: var(--primary-light); border-radius: 0 var(--radius-chip) var(--radius-chip) 0;
+  font-size: 12.5px; color: var(--text-2);
+}
+.pd-md blockquote p { margin: 0; }
+.pd-md code {
+  font-family: var(--font-mono); font-size: 11px; background: var(--muted);
+  border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; color: var(--accent-foreground);
+}
+.pd-md pre {
+  margin: 12px 0; padding: 14px 18px; background: var(--muted);
+  border: 1px solid var(--border); border-radius: var(--radius-chip);
+  overflow: auto; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--foreground);
+}
+.pd-md pre code { background: none; border: none; padding: 0; }
+.pd-md table { border-collapse: collapse; margin: 12px 0; width: 100%; font-size: 12.2px; }
+.pd-md th, .pd-md td { border: 1px solid var(--border); padding: 7px 12px; text-align: left; line-height: 1.6; }
+.pd-md th { background: var(--muted); font-weight: 650; }
+.pd-md hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+.pd-md .pd-md-mermaid {
+  background: var(--background); border: 1px dashed var(--border);
+  border-radius: var(--radius-chip); padding: 14px; margin: 12px 0;
+  display: flex; align-items: center; justify-content: center; overflow: auto;
+}
+.pd-md .pd-md-mermaid svg { max-width: 100%; height: auto; }
+
+/* ══════════ 原型旁注：直接复用 proto-gen 的 prd-panel ══════════ */
+.pd-doc.prd-panel-wrap {
+  flex: none;
+}
+.pd-doc .prd-panel__title {
+  display: flex; align-items: center; gap: 8px;
+}
+.pd-doc .prd-panel__title .pd-doc-title-sub {
+  margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; font-weight: 500;
+  color: var(--text-3); background: var(--muted); border-radius: var(--radius-chip);
+  padding: 2px 7px; white-space: nowrap;
+}
+.pd-doc-section { margin-bottom: 18px; position: relative; cursor: text; }
+.pd-doc-section:last-child { margin-bottom: 0; }
+.pd-doc-section[data-edit] { cursor: text; }
+.pd-doc-section > .pd-doc-cap {
+  display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650;
+  color: var(--primary); letter-spacing: -.01em; margin-bottom: 8px;
+}
+.pd-doc-section > .pd-doc-cap .req { color: var(--warning); font-size: 9px; font-weight: 600; }
+.pd-doc-section > .pd-doc-cap .pd-edit-mark {
+  margin-left: auto; font-size: 9px; color: var(--text-3); font-weight: 400; opacity: 0; transition: opacity .15s;
+}
+.pd-doc-section:hover > .pd-doc-cap .pd-edit-mark { opacity: 1; }
+.pd-doc-section ul { padding-left: 16px; margin: 0; color: var(--text-2); line-height: 1.72; font-size: 11.5px; }
+.pd-doc-section ul li { margin-bottom: 6px; }
+.pd-doc-section ul li:last-child { margin-bottom: 0; }
+.pd-doc-section ul li b { color: var(--foreground); }
+.pd-doc-section p { margin: 0; color: var(--text-2); line-height: 1.72; font-size: 11.5px; }
+.pd-doc-empty {
+  border: 1px dashed var(--border); border-radius: var(--radius-card);
+  padding: 24px 18px; text-align: center; color: var(--text-3); font-size: 11.5px;
+}
+
+/* ══════════ 导览卡 ══════════ */
+.pd-tour {
+  position: fixed; left: 50%; bottom: 18px; transform: translate(-50%, 16px);
+  width: min(560px, calc(100vw - 48px)); z-index: 90;
+  background: var(--background); border: 1px solid var(--border-2); border-radius: var(--radius-card);
+  box-shadow: 0 12px 40px color-mix(in oklch, var(--foreground) 18%, transparent), 0 2px 8px color-mix(in oklch, var(--foreground) 8%, transparent);
+  padding: 14px 18px 12px; opacity: 0; pointer-events: none;
+  transition: opacity .25s, transform .25s;
+}
+.pd-tour.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.pd-tour .t-top { display: flex; align-items: center; gap: 8px; }
+.pd-tour .t-eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--primary); text-transform: uppercase; }
+.pd-tour .t-num { margin-left: auto; font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3); }
+.pd-tour .t-close {
+  flex: none; width: 22px; height: 22px; border-radius: var(--radius-chip);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-3); cursor: pointer; font-size: 13px; line-height: 1;
+}
+.pd-tour .t-close:hover { background: var(--muted); color: var(--foreground); }
+.pd-tour h4 { font-size: 14px; font-weight: 700; margin: 6px 0 4px; }
+.pd-tour p { font-size: 12.2px; color: var(--text-2); line-height: 1.65; margin: 0; }
+.pd-tour .t-dots { display: flex; gap: 5px; margin: 10px 0 2px; }
+.pd-tour .t-dots i {
+  width: 100%; height: 3px; border-radius: 2px; background: var(--muted); cursor: pointer;
+  transition: background .2s; flex: 1;
+}
+.pd-tour .t-dots i.done { background: var(--primary-light); }
+.pd-tour .t-dots i.cur { background: var(--primary); }
+.pd-tour .t-ctrl { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.pd-tour .t-btn {
+  font-size: 12px; padding: 6px 16px; border-radius: var(--radius-chip); cursor: pointer;
+  border: 1px solid var(--border); background: var(--background); color: var(--text-2);
+  transition: all .12s; font-family: var(--font-sans);
+}
+.pd-tour .t-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.pd-tour .t-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.pd-tour .t-btn.primary:hover { background: var(--primary-hover); color: var(--primary-foreground); }
+.pd-tour .t-hintline { font-size: 10.5px; color: var(--text-3); margin-left: auto; }
+
+/* ══════════ 原图浮层 ══════════ */
+.pd-orig-mask {
+  position: fixed; inset: 0; z-index: 100;
+  background: color-mix(in oklch, var(--foreground) 45%, transparent);
+  backdrop-filter: blur(3px);
+  display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px;
+  padding: 40px;
+}
+.pd-orig-mask.show { display: flex; }
+.pd-orig-view {
+  max-width: min(1200px, 92vw); max-height: 80vh;
+  background: var(--background); border-radius: var(--radius-card);
+  border: 1px solid var(--border-2); overflow: auto;
+  box-shadow: 0 24px 64px color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+.pd-orig-view img { display: block; max-width: 100%; max-height: 78vh; }
+.pd-orig-caption {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 12px; color: var(--primary-foreground);
+  background: var(--background); border-radius: var(--radius-full); padding: 8px 18px;
+  box-shadow: 0 4px 14px color-mix(in oklch, var(--foreground) 20%, transparent);
+}
+.pd-orig-caption b { color: var(--warning); }
+.pd-orig-close {
+  margin-left: 8px; cursor: pointer; font-weight: 700; color: var(--text-2);
+}
+.pd-orig-close:hover { color: var(--destructive); }
+
+/* ══════════ 原型图内流转（data-goto，分叉流转的页内路径） ══════════ */
+/* 原型常态只显示产品控件，流转模式才生成徽标和提示框。 */
+.pd-proto-body .macos-window [data-goto], .pd-proto-body .mobile-frame [data-goto] { cursor: pointer; position: relative; }
+body.pd-flows-on .pd-proto-body .macos-window [data-goto]::after,
+body.pd-flows-on .pd-proto-body .mobile-frame [data-goto]::after {
+  content: "↗" attr(data-goto);
+  position: absolute; top: -8px; right: -8px;
+  font-size: 9px; font-family: var(--font-mono); font-weight: 700;
+  padding: 1px 6px; border-radius: var(--radius-full);
+  background: var(--warning); color: var(--warning-foreground);
+  pointer-events: none;
+  white-space: nowrap; z-index: 6; letter-spacing: .5px;
+  box-shadow: 0 0 0 2px var(--background), 0 1px 6px color-mix(in oklch, var(--warning) 40%, transparent);
+}
+/* 流转模式时给流转元素整体加轻微提示框 */
+body.pd-flows-on .pd-proto-body .macos-window [data-goto],
+body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
+  outline: 1.5px dashed color-mix(in oklch, var(--warning) 55%, transparent);
+  outline-offset: 3px; border-radius: 3px;
+}
+/* 功能概览内的流转条目：主色虚线下划线提示可点 */
+.pd-doc [data-goto] {
+  cursor: pointer;
+  color: var(--primary);
+  text-decoration: underline dotted color-mix(in oklch, var(--primary) 50%, transparent);
+  text-underline-offset: 3px;
+}
+.pd-doc [data-goto]:hover { color: var(--primary-hover); text-decoration-style: solid; }
+/* 流转开关按钮激活态 */
+.pd-zbtn.on {
+  background: var(--primary); border-color: var(--primary);
+  color: var(--primary-foreground); font-weight: 600;
+}
+
+/* ══════════ 原型 ↔ 功能概览 联动 + 修改点红框（评审脚手架） ══════════ */
+/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移 */
+:root { --shot-mark: oklch(0.58 0.22 27); }
+/* 修改点标记：原型元素挂 data-change=<N 纯编号>，联动高亮时显示红虚线框和编号。
+ * 徽章走伪元素（不进 DOM，序列化零残留）；挂点元素须保证 position 非 static（生成规范控制）。 */
+.pd-proto-body .macos-window [data-change].is-highlight,
+.pd-proto-body .mobile-frame [data-change].is-highlight {
+  outline: 2px dashed var(--shot-mark);
+  outline-offset: 3px;
+}
+.pd-proto-body .macos-window [data-change].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change].is-highlight::before {
+  content: attr(data-change);
+  position: absolute; top: -20px; left: -11px;
+  min-width: 22px; height: 22px; padding: 0 4px;
+  border-radius: var(--radius-full, 999px);
+  background: var(--shot-mark); color: #fff;
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 4px color-mix(in oklch, var(--shot-mark) 45%, transparent);
+  z-index: 7; pointer-events: none; white-space: nowrap;
+}
+/* 通用组件标记：原型元素挂 data-comp="<key>"，hover 与右侧说明条目双向高亮 */
+.pd-proto-body .macos-window [data-comp], .pd-proto-body .mobile-frame [data-comp] { cursor: default; }
+/* 联动高亮视觉键 = box-shadow 外发光：与编辑态 outline（dashed primary）、
+ * 修改点红框 outline（dashed shot-mark）、组件自身 :hover 完全分离，互不覆盖 */
+.pd-proto-body .macos-window [data-comp].is-highlight,
+.pd-proto-body .macos-window [data-change].is-highlight,
+.pd-proto-body .mobile-frame [data-comp].is-highlight,
+.pd-proto-body .mobile-frame [data-change].is-highlight {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 22%, transparent),
+              0 0 14px color-mix(in oklch, var(--primary) 30%, transparent);
+  border-radius: inherit;
+}
+/* 修改点被联动时叠加淡红呼吸感（红框 outline 保持不动） */
+.pd-proto-body .macos-window [data-change].is-highlight,
+.pd-proto-body .mobile-frame [data-change].is-highlight {
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--shot-mark) 20%, transparent),
+              0 0 14px color-mix(in oklch, var(--shot-mark) 35%, transparent);
+}
+/* 功能概览条目：挂 data-target 可联动，hover 反馈与联动高亮 */
+.pd-doc li[data-target] { border-radius: 4px; transition: background .12s, box-shadow .12s; }
+.pd-doc li[data-target].is-highlight {
+  background: color-mix(in oklch, var(--primary) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 30%, transparent);
+}
+
+/* ══════════ 图形全屏查看器（mermaid 原图全屏缩放浏览） ══════════ */
+/* 运行时挂 body 末尾；序列化剥离。结构：工具条（标题/提示/缩放钮）+ 点阵舞台 + holder。
+ * 打开时以图卡/PRD 当前 mermaid 源码在浮层现场渲染（矢量 SVG，transform 缩放无损清晰度）；
+ * 不用 will-change：合成层会按初始比例光栅化再 GPU 放大（Safari 尤甚），矢量重绘更稳 */
+.pd-graph-mask {
+  position: fixed; inset: 0; z-index: 90;
+  background: color-mix(in oklch, var(--foreground) 42%, transparent);
+  display: none; flex-direction: column;
+}
+.pd-graph-mask.show { display: flex; }
+.pd-graph-tools {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 10px 16px; background: var(--background); border-bottom: 1px solid var(--border);
+}
+.pd-graph-tools .pd-graph-cap {
+  font-size: 12.5px; font-weight: 700; color: var(--foreground);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%;
+}
+.pd-graph-tools .pd-graph-hint { font-size: 10.5px; color: var(--text-3); margin-left: auto; margin-right: 10px; }
+.pd-graph-stage {
+  flex: 1; overflow: hidden; position: relative; cursor: grab;
+  background: var(--muted);
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+/* holder 是透明 transform 层：矢量 SVG 直接躺在画布上，无图片卡片包装 */
+.pd-graph-stage .pd-graph-holder {
+  position: absolute; top: 0; left: 0;
+  transform-origin: 0 0;
+}
+/* 覆盖图卡/PRD 内的 max-width 收缩，浮层内呈原始尺寸 */
+.pd-graph-holder svg { max-width: none !important; max-height: none; display: block; }
+
+/* mermaid 图卡操作行：全屏查看钮 */
+.pd-flow-action[data-pd-flow-zoom] { font-weight: 650; }
+/* PRD 渲染内 mermaid：可点提示 */
+.pd-md-mermaid svg { cursor: zoom-in; }
+
+/* ══════════ 编辑态通用 ══════════ */
+[data-edit]:focus, [contenteditable]:focus { outline: 2px dashed var(--primary); outline-offset: 3px; border-radius: 3px; }
+[data-edit] { cursor: text; }
+[data-edit]:empty::before { content: '（双击编辑）'; color: var(--text-3); font-size: 11px; }
+
+/* ══════════ 适应性：保持原型与旁注的自然尺寸，右内容区横向滚动 ══════════ */
+@media (max-width: 1280px) {
+  :root { --pd-tree-w: 216px; }
+  .pd-proto-body { padding-inline: 14px; }
+  .pd-tree-actions-row { grid-template-columns: 1fr; }
+}
