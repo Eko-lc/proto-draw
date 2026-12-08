@@ -23,7 +23,8 @@ PRD 先行的可交互高保真原型绘制工具。给一个业务目标，产�
 - **左栏导航 + 右内容两栏**。首站固定是「需求说明-PRD」，其后按业务流程一站一张原型。
 - **PRD 是门禁产物**。先落盘 `PRD.md` 并请求确认，确认后才绘制；`#pd-prd-source` 与 `PRD.md` 保持一字不差，随时可导出对账。
 - **原型页同屏带功能概览**。右侧 `.prd-panel` 说明每个控件对谁可见、点了发生什么、异常怎么恢复，条目与原型组件双向高亮。
-- **所有文字可双击编辑**。左栏分组、菜单、原型内文本、功能概览、PRD 源码都能改，改完「保存原文件」直接覆盖本地 HTML。
+- **所有文字可双击编辑**。左栏分组、菜单、原型内文本、功能概览、PRD 源码都能改，改完「保存到原件」直接覆盖本地 HTML。
+- **布局可拖拽编辑**。左栏「🛠 网页工具」进入原型窗口布局模式：拖拽排序、改颜色、删除/复制/插入、属性面板调宽高与内外边距、撤销重做；范围严格限定在右侧原型窗口内。
 - **离线可评审**。主题、组件、mermaid、运行时、原图截图全部内联，断网、传压缩包、发给同事双击就开。
 
 ### 核心能力
@@ -36,8 +37,9 @@ PRD 先行的可交互高保真原型绘制工具。给一个业务目标，产�
 | 看对应 | 功能概览条目 ↔ 原型组件悬停双向高亮；改版说明悬停显示对应红框编号 |
 | 看流转 | 点「⇄ 流转」开关评审徽标，原型内按钮用 `data-goto` 真实切站 |
 | 改文字 | 双击任意文案；输入框直接输入，`value` 同步属性，序列化可保留 |
+| 改布局 | 左栏「🛠 网页工具」或 `⌘/Ctrl+Shift+E` → 仅右侧原型窗口内拖拽排序 / 颜色 / 删除 / 复制 / 插入 / 属性面板调宽高与内外边距 / 撤销重做；工具右上角 `?` 看说明 |
 | 改流程 | PRD「源码编辑」改 mermaid 代码块，`⌘/Ctrl+Enter` 保存并重新渲染 |
-| 保存 | `⌘/Ctrl+S` 覆盖当前 HTML（记住文件句柄）；`⇧⌘/Ctrl+S` 另存 |
+| 保存 | 左栏「💾 保存到原件」或 `⌘/Ctrl+S`：覆盖当前 HTML（记住文件句柄）；左栏「💾 另存为」或 `⇧⌘/Ctrl+S`：另存为新文件 |
 | 导 PRD | PRD 站「导出 PRD.md」同步落盘本地文档 |
 
 ---
@@ -55,7 +57,7 @@ proto-draw/
 │   ├── inject-assets.mjs       # 资产注入：标记块回填、截图 base64
 │   └── vendor/mermaid.min.js   # 随包 mermaid 11.17.2
 ├── scripts/
-│   ├── validate.js             # 静态校验（E1–E14 / W1–W4）
+│   ├── validate.js             # 静态校验（E1–E15 / W1–W4）
 │   ├── capture-reference.mjs    # CDP 取材：截图 + 元素布局/字体/颜色
 │   └── vendor/cdp-connection.mjs
 ├── references/                 # 按需加载的细则（PRD 骨架、页面骨架、分支流程…）
@@ -126,12 +128,12 @@ Agent：规划站点（PRD + 请货单-01/02/03）→ 写 index.html
 ```bash
 SLUG=~/work/demo
 
-# 1) 写骨架：五对标记块留空，站点内容写在数据区
+# 1) 写骨架：六对标记块留空，站点内容写在数据区
 #    模板见 references/page-skeleton.md
 
-# 2) 注入：把 theme/shared/layout/mermaid/draw 与截图 base64 回填进 HTML
+# 2) 注入：把 theme/shared/layout/mermaid/webtool/draw 与截图 base64 回填进 HTML
 node "$SKILL/assets/inject-assets.mjs" "$SLUG/index.html"
-# ✓ /path/index.html — 已刷新 [theme, shared, layout, mermaid, draw]（4.0MB）
+# ✓ /path/index.html — 已刷新 [theme, shared, layout, mermaid, webtool, draw]（4.3MB）
 
 # 3) 校验：0 错误才可交付
 node "$SKILL/scripts/validate.js" "$SLUG/index.html"
@@ -204,13 +206,14 @@ validate.js（0 错误门禁）──────────┘
 
 ### 5.2 注入：样式与运行时的单源回填
 
-骨架里固定放五对注释标记，内容留空：
+骨架里固定放六对注释标记，内容留空：
 
 ```html
 <!-- @proto-draw:theme:start --><!-- @proto-draw:theme:end -->
 <!-- @proto-draw:shared:start --><!-- @proto-draw:shared:end -->
 <!-- @proto-draw:layout:start --><!-- @proto-draw:layout:end -->
 <!-- @proto-draw:mermaid:start --><!-- @proto-draw:mermaid:end -->
+<!-- @proto-draw:webtool:start --><!-- @proto-draw:webtool:end -->
 <!-- @proto-draw:draw:start --><!-- @proto-draw:draw:end -->
 ```
 
@@ -220,7 +223,7 @@ validate.js（0 错误门禁）──────────┘
 
 ### 5.3 运行时：编辑、导览、保存都靠 IndexedDB 句柄
 
-`proto-draw.js` 不写任何内容，只接管交互：站点切换、导览卡、文本双击编辑、mermaid 渲染与写回、原图浮层、PRD 双模式、双保存。
+`proto-draw.js` 不写任何内容，只接管交互：站点切换、导览卡、文本双击编辑、mermaid 渲染与写回、原图浮层、PRD 双模式、双保存、网页工具挂载与撤销重做。
 
 两条设计约束值得记住：
 
@@ -229,7 +232,7 @@ validate.js（0 错误门禁）──────────┘
 
 ### 5.4 校验：把「看起来没问题」变成可检查
 
-`validate.js` 是交付门禁，覆盖 14 类错误 + 4 类警告：注入块成对唯一且已回填（E1–E2）、截图真实存在且已 base64（E3）、站点唯一且 PRD 首站（E4）、每个 proto 站有功能概览（E5）、TOUR 从 PRD 起且引用有效（E6）、PRD 源码非空（E7）、mermaid 源码块非空（E8）、内嵌 script 无裸 `</script>`（E9–E10）、跳转指向真实站点（E11）、禁止旧版 `.pd-canvas` 缩放层（E12）、功能概览联动挂点存在（E13）、双保存入口各一个（E14）。
+`validate.js` 是交付门禁，覆盖 15 类错误 + 4 类警告：注入块成对唯一且已回填（E1–E2）、截图真实存在且已 base64（E3）、站点唯一且 PRD 首站（E4）、每个 proto 站有功能概览（E5）、TOUR 从 PRD 起且引用有效（E6）、PRD 源码非空（E7）、mermaid 源码块非空（E8）、内嵌 script 无裸 `</script>`（E9–E10）、跳转指向真实站点（E11）、禁止旧版 `.pd-canvas` 缩放层（E12）、功能概览联动挂点存在（E13）、双保存入口各一个且文案与快捷键提示一致（E14）、网页工具按钮与注入块成对且无运行时残留（E15）。
 
 它替代不了人工评审——0 错误之后仍要按 PRD 走主流程、异常分支、键盘操作、保存重开、指定视口核对。
 
@@ -254,7 +257,9 @@ validate.js（0 错误门禁）──────────┘
 | 移动原型看起来像缩窄的桌面 | 只改了宽度，没用移动骨架 | 必须 `.mobile-frame` + `.mobile-statusbar` + `.mobile-screen` |
 | 双击文字改不了 | 该元素被标了 `data-no-edit`（派生值） | 派生内容由 Demo 逻辑更新，静态文案才可编辑 |
 | 点按钮没执行，反而进了编辑态 | 单击/双击竞争 | 用示例的 `onAction` 模式，单击延迟、双击取消动作 |
-| 保存后重开，改动丢了 | 首次未选择当前 HTML，写了别的文件 | 用「保存原文件」并选中正在看的这个 HTML；句柄存 IndexedDB，换浏览器/无痕模式会丢 |
+| 保存后重开，改动丢了 | 首次未选择当前 HTML，写了别的文件 | 用「保存到原件」并选中正在看的这个 HTML；句柄存 IndexedDB，换浏览器/无痕模式会丢 |
+| 网页工具打不开 | 旧原型没有 webtool 注入块 | 跑 `inject-assets.mjs` 回填 `@proto-draw:webtool` |
+| 网页工具改到了左栏/PRD | 选中的不是原型窗口 | 工具只接受 `.macos-window` / `.mobile-frame` 内的元素；先切到原型站 |
 | 换主题后 mermaid 颜色不对 | mermaid 取色器不认 `oklch` / `color-mix` | 运行时已做 rgb 回落；自定义 `classDef` 写死颜色会不跟随（W3 提示），改 `theme.css` 变量 |
 | 离线打开字体变样 | 主题里 `@import` 了 Google Fonts | 交付前确认字体在本地可用，或改用随包字体栈 |
 | `capture` 连不上浏览器 | 代理未起 / 未批准 / Chrome 重启 | `npx cdp-share@0.2.1 status --port 9333`；必要时重启代理并在 Chrome 点一次「允许」；`--cdp` 可显式指定地址 |
@@ -269,5 +274,5 @@ validate.js（0 错误门禁）──────────┘
 
 - **需求变更**：先改 `PRD.md`，再改原型，并把 PRD 全文重贴进 `#pd-prd-source`（两处必须一字不差）
 - **换肤**：只改 `assets/theme.css` / `shared.css` → 重跑注入，全部原型刷新
-- **页内编辑**：文字、说明由评审人自己双击改，「保存原文件」落盘，不需要 AI 介入
+- **页内编辑**：文字、说明由评审人自己双击改，「保存到原件」落盘，不需要 AI 介入
 - **交付前**：`validate.js` 0 错误 → 按 `references/review-checklist.md` 逐项自检

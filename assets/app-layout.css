@@ -167,6 +167,17 @@ body {
   background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-foreground);
 }
 .pd-tree-actions [data-pd-save-as] { width: 100%; }
+.pd-tree-actions [data-pd-webtool-btn] { width: 100%; }
+.pd-tree-actions [data-pd-webtool-btn].on {
+  background: var(--primary-light); border-color: var(--primary);
+  color: var(--primary); font-weight: 600;
+}
+/* 网页工具开启：给可编辑原型窗口一个明确边界，并让位给工具自己的 hover */
+body.pd-webtool-on .pd-proto-body .macos-window,
+body.pd-webtool-on .pd-proto-body .mobile-frame {
+  outline: 2px solid var(--primary); outline-offset: 3px;
+}
+body.pd-webtool-on .pd-proto-body .pd-edit-hover:hover { outline: none; }
 .pd-tree-foot {
   flex: none; padding: 7px 14px; border-top: 1px solid var(--border);
   font-size: 10px; color: var(--text-3); background: var(--muted);

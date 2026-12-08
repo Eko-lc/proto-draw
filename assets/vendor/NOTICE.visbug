@@ -1,0 +1,12 @@
+proto-webtool.min.js 基于 GoogleChromeLabs/ProjectVisBug（Apache-2.0）构建。
+Copyright 2019 Google LLC / ProjectVisBug contributors.
+
+上游：https://github.com/GoogleChromeLabs/ProjectVisBug
+版本：0.4.9
+改动：
+- 仅保留原型编辑所需特性（选择/排序/位移/间距/字体/文字/对齐/阴影/尺寸/检查）。
+- 选择引擎、参考线、检查器限制在传入的原型窗口 root 内。
+- 移除图片拖放监听与教程 GIF；新增中文工具条、属性面板、尺寸手柄和撤销重做事件。
+- 构建入口与补丁见 scripts/webtool/README.md。
+
+Apache License 2.0，全文见同目录 LICENSE.visbug。

@@ -10,7 +10,7 @@
  *   5. mermaid 图卡：渲染 / 页内编辑 / 实时预览 / 写回源码块 / 节点点击跳站点
  *   6. 原图浮层：section 标题行「原图」按钮 → 浮层展开截图
  *   7. PRD 站：markdown 源码内嵌 → 渲染视图 / 源码编辑双模式 → 导出 PRD.md
- *   8. 双保存：保存原文件（IndexedDB 记住句柄后原地覆盖）/ 保存到文件（另存）
+ *   8. 双保存：保存到原件（IndexedDB 记住句柄后原地覆盖）/ 另存为（另存新文件）
  *      → clone 剥离运行时 → File System Access；不支持时退化下载
  *
  * 依赖：window.mermaid（@proto-draw:mermaid 标记块内联，必须在本脚本之前）
@@ -274,6 +274,7 @@
   function setActiveSite(id, skipHash) {
     var s = getSite(id);
     if (!s) return;
+    if (webToolOn() && id !== activeSiteId) closeWebTool();
     if (activeSiteId !== id) {
       s.el.scrollTop = 0;
       s.el.scrollLeft = 0;
@@ -592,6 +593,7 @@
       if (!root.__pdAutoEditBound) {
         root.__pdAutoEditBound = true;
         root.addEventListener('dblclick', function (e) {
+          if (webToolOn()) return;
           var host = editableTextHost(e.target, e.clientX, e.clientY, root);
           if (!host) return;
           var gotoAction = host.closest('[data-goto]');
@@ -667,6 +669,24 @@
   /* 全局 Esc：退出编辑（各编辑单元自行处理更细的 Esc） */
   document.addEventListener('keydown', function (e) {
     if (e.isComposing) return;
+    /* 网页工具开关：模态框打开时左栏不可点，用快捷键仍可进入编辑 */
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'e' || e.key === 'E')) {
+      e.preventDefault();
+      if (webToolOn()) closeWebTool(); else openWebTool();
+      return;
+    }
+    if (webToolOn()) {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
+        var tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        if (webToolHistory) {
+          if (e.shiftKey) webToolHistory.redo(); else webToolHistory.undo();
+        }
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;
+    }
     if (e.key === 'Escape') {
       var editing = $('[contenteditable="true"], [contenteditable="plaintext-only"]');
       var dialog = $('.pd-proto-body dialog:modal');
@@ -849,6 +869,7 @@
     $all('[data-goto]').forEach(function (el) {
       var target = el.getAttribute('data-goto');
       el.addEventListener('click', function (e) {
+        if (webToolOn()) return;
         if (e.target.closest && e.target.closest('[contenteditable]')) return;
         e.stopPropagation();
         var site = getSite(target);
@@ -1390,6 +1411,8 @@
     /* mermaid 临时节点 / 图形全屏查看器（运行时产物，重开重建） */
     $all('[id^="dpdrender-"]', clone).forEach(function (n) { n.remove(); });
     $all('.pd-graph-mask', clone).forEach(function (n) { n.remove(); });
+    /* 网页工具运行时痕迹（工具条 / 选择层 / 拖拽标记） */
+    cleanupWebToolClone(clone);
 
     return '<!DOCTYPE html>\n' + clone.outerHTML;
   }
@@ -1495,25 +1518,25 @@
     return dbGetHandle().then(function (handle) {
       return ensureWritePermission(handle).then(function (allowed) {
         if (handle && allowed) return { handle: handle, reused: true };
-        flash('首次保存原文件：请选择当前 HTML 文件');
+        flash('首次保存到原件：请选择当前 HTML 文件');
         return window.showOpenFilePicker({
           multiple: false,
           types: [{ description: 'HTML 原型', accept: { 'text/html': ['.html', '.htm'] } }]
         }).then(function (handles) {
           var picked = handles && handles[0];
           if (!picked) return null;
-          if (!window.confirm('绑定并直接覆盖原文件：\n' + picked.name + '\n\n之后「保存原文件」会继续更新它。')) return null;
+          if (!window.confirm('绑定并直接覆盖原文件：\n' + picked.name + '\n\n之后「保存到原件」会继续更新它。')) return null;
           return dbSetHandle(picked).then(function () { return { handle: picked, reused: false }; });
         });
       });
     }).then(function (result) {
       if (!result || !result.handle) return;
       return writeHandle(result.handle, blob).then(function () {
-        completeSave('已保存原文件：' + result.handle.name);
+        completeSave('已保存到原件：' + result.handle.name);
       });
     }).catch(function (err) {
       if (err && err.name === 'AbortError') return;
-      flash('保存原文件失败，可改用「保存到文件」');
+      flash('保存到原件失败，可改用「另存为」');
     });
   }
 
@@ -1528,7 +1551,7 @@
       types: [{ description: 'HTML 原型', accept: { 'text/html': ['.html'] } }]
     }).then(function (handle) {
       return writeHandle(handle, blob).then(function () {
-        completeSave('已保存到文件：' + handle.name);
+        completeSave('已另存为：' + handle.name);
       });
     }).catch(function (err) {
       if (err && err.name === 'AbortError') return;
@@ -1579,6 +1602,298 @@
     makeToggle($('[data-pd-tree-expand]'),  'right', 'tree', false);
   }
 
+  /* ════════════════ 9. 网页工具（仅右侧原型窗口） ════════════════
+   * 工具条与编辑引擎由 assets/vendor/proto-webtool.min.js 提供（pd-webtool 自定义元素）。
+   * 本段负责：左栏入口、按需挂载、只把右侧原型窗口交给工具、撤销重做、保存清理。
+   * 编辑范围严格限定在 .pd-proto-body .macos-window / .mobile-frame 内。 */
+  var webToolEl = null;
+  var webToolHistory = null;
+
+  function webToolOn() { return document.body.classList.contains('pd-webtool-on'); }
+
+  function activeProtoFrame() {
+    var site = $('.pd-site.active[data-type="proto"]');
+    return site ? $('.macos-window, .mobile-frame', site) : null;
+  }
+
+  function ensureWebToolButton() {
+    var btn = $('[data-pd-webtool-btn]');
+    if (btn) return btn;
+    var anchor = $('[data-pd-save-as]');
+    if (!anchor || !anchor.parentNode) return null;
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pd-zbtn';
+    btn.setAttribute('data-pd-webtool-btn', '');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.title = '网页工具（⌘/Ctrl+Shift+E）';
+    btn.textContent = '🛠 网页工具';
+    anchor.parentNode.insertBefore(btn, anchor.nextSibling);
+    return btn;
+  }
+
+  function setupWebTool() {
+    var btn = ensureWebToolButton();
+    if (!btn) return;
+    if (!btn.title) btn.title = '网页工具（⌘/Ctrl+Shift+E）';
+    btn.addEventListener('click', function () {
+      if (webToolOn()) closeWebTool(); else openWebTool();
+    });
+    document.addEventListener('pd-webtool-action', function (e) {
+      if (!webToolEl) return;
+      var action = e.detail && e.detail.action;
+      if (action === 'close') closeWebTool();
+      else if (action === 'undo') { if (webToolHistory) webToolHistory.undo(); }
+      else if (action === 'redo') { if (webToolHistory) webToolHistory.redo(); }
+      else if (action === 'commit') { if (webToolHistory) webToolHistory.commitNow(); }
+    });
+  }
+
+  function openWebTool() {
+    if (webToolOn()) return;
+    var frame = activeProtoFrame();
+    if (!frame) { flash('先切到原型站，再打开网页工具'); return; }
+    if (!window.customElements || !customElements.get('pd-webtool')) {
+      flash('网页工具资源未注入：请重跑 inject-assets.mjs');
+      return;
+    }
+    var site = frame.closest('.pd-site');
+    webToolEl = document.createElement('pd-webtool');
+    webToolEl.setAttribute('data-pd-target', site.getAttribute('data-site'));
+    /* 模态框打开时，body 其余部分处于 inert；把工具挂进 dialog，才能继续操作 */
+    var openDialog = $('dialog[open]', frame);
+    (openDialog || document.body).appendChild(webToolEl);
+    if (openDialog) {
+      openDialog.addEventListener('close', function () {
+        if (webToolEl) closeWebTool();
+      }, { once: true });
+    }
+    document.body.classList.add('pd-webtool-on');
+
+    var btn = $('[data-pd-webtool-btn]');
+    if (btn) {
+      btn.classList.add('on');
+      btn.setAttribute('aria-pressed', 'true');
+    }
+
+    webToolHistory = createWebToolHistory(frame, function () {
+      setDirty(true);
+      syncWebToolHistory();
+    }, function () {
+      if (webToolEl && webToolEl.clearSelection) webToolEl.clearSelection();
+    });
+    syncWebToolHistory();
+    statusMessage = '网页工具：仅原型窗口内可编辑';
+    paintStatus();
+  }
+
+  function closeWebTool() {
+    if (!webToolOn() && !webToolEl) return;
+    if (webToolHistory) { webToolHistory.stop(); webToolHistory = null; }
+    if (webToolEl) { webToolEl.remove(); webToolEl = null; }
+    document.body.classList.remove('pd-webtool-on');
+    var btn = $('[data-pd-webtool-btn]');
+    if (btn) {
+      btn.classList.remove('on');
+      btn.setAttribute('aria-pressed', 'false');
+    }
+    statusMessage = '';
+    paintStatus();
+  }
+
+  function syncWebToolHistory() {
+    if (!webToolEl || !webToolHistory) return;
+    if (typeof webToolEl.setHistoryState === 'function') {
+      webToolEl.setHistoryState({
+        undo: webToolHistory.canUndo(),
+        redo: webToolHistory.canRedo()
+      });
+    }
+  }
+
+  /* 变更日志：只记录原型窗口内的 style / 文本 / DOM 新增、删除、移动。
+   * 撤销 = 反向应用记录；移动节点保留原对象，业务脚本绑定的事件不丢。 */
+  function createWebToolHistory(root, onChange, onNav) {
+    var undoStack = [];
+    var redoStack = [];
+    var tx = null;
+    var timer = 0;
+    var suspended = false;
+
+    function add(record) {
+      if (suspended) return;
+      if (!tx) tx = { styles: new Map(), chars: new Map(), lists: [] };
+
+      if (record.type === 'attributes' && record.attributeName === 'style') {
+        var el = record.target;
+        if (!tx.styles.has(el)) {
+          tx.styles.set(el, { el: el, oldValue: record.oldValue, newValue: el.getAttribute('style') });
+        } else {
+          tx.styles.get(el).newValue = el.getAttribute('style');
+        }
+      } else if (record.type === 'characterData') {
+        var node = record.target;
+        if (!tx.chars.has(node)) {
+          tx.chars.set(node, { node: node, oldValue: record.oldValue, newValue: node.data });
+        } else {
+          tx.chars.get(node).newValue = node.data;
+        }
+      } else if (record.type === 'childList') {
+        tx.lists.push({
+          target: record.target,
+          added: Array.prototype.slice.call(record.addedNodes),
+          removed: Array.prototype.slice.call(record.removedNodes),
+          next: record.nextSibling
+        });
+      }
+    }
+
+    function hasChanges(t) { return !!(t && (t.styles.size || t.chars.size || t.lists.length)); }
+
+    function commit() {
+      clearTimeout(timer);
+      timer = 0;
+      if (!hasChanges(tx)) { tx = null; return; }
+      undoStack.push(tx);
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack.length = 0;
+      tx = null;
+      if (onChange) onChange();
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(commit, 380);
+    }
+
+    function withSuspend(fn) {
+      suspended = true;
+      try { fn(); } finally {
+        observer.takeRecords();
+        suspended = false;
+      }
+    }
+
+    function applyInverse(t) {
+      var removed = new Map();
+      t.lists.forEach(function (r) {
+        r.removed.forEach(function (n) {
+          if (!removed.has(n)) removed.set(n, { parent: r.target, next: r.next });
+        });
+      });
+      t.lists.slice().reverse().forEach(function (r) {
+        r.added.forEach(function (n) { if (!removed.has(n)) n.remove(); });
+        r.removed.forEach(function (n) {
+          var info = removed.get(n);
+          if (!info || !info.parent) return;
+          var ref = info.next && info.next.parentNode === info.parent ? info.next : null;
+          info.parent.insertBefore(n, ref);
+        });
+      });
+      t.chars.forEach(function (c) { c.node.data = c.oldValue; });
+      t.styles.forEach(function (s) {
+        if (s.oldValue == null) s.el.removeAttribute('style');
+        else s.el.setAttribute('style', s.oldValue);
+      });
+    }
+
+    function applyForward(t) {
+      var added = new Set();
+      t.lists.forEach(function (r) { r.added.forEach(function (n) { added.add(n); }); });
+      t.styles.forEach(function (s) {
+        if (s.newValue == null) s.el.removeAttribute('style');
+        else s.el.setAttribute('style', s.newValue);
+      });
+      t.chars.forEach(function (c) { c.node.data = c.newValue; });
+      t.lists.forEach(function (r) {
+        r.removed.forEach(function (n) { if (!added.has(n)) n.remove(); });
+        r.added.forEach(function (n) {
+          var ref = r.next && r.next.parentNode === r.target ? r.next : null;
+          r.target.insertBefore(n, ref);
+        });
+      });
+    }
+
+    var observer = new MutationObserver(function (records) {
+      if (suspended) return;
+      records.forEach(add);
+      schedule();
+    });
+    observer.observe(root, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style'],
+      attributeOldValue: true,
+      characterData: true,
+      characterDataOldValue: true
+    });
+
+    return {
+      undo: function () {
+        commit();
+        if (!undoStack.length) return;
+        var t = undoStack.pop();
+        withSuspend(function () { applyInverse(t); });
+        redoStack.push(t);
+        if (onChange) onChange();
+        if (onNav) onNav();
+      },
+      redo: function () {
+        commit();
+        if (!redoStack.length) return;
+        var t = redoStack.pop();
+        withSuspend(function () { applyForward(t); });
+        undoStack.push(t);
+        if (onChange) onChange();
+        if (onNav) onNav();
+      },
+      commitNow: commit,
+      canUndo: function () { return undoStack.length > 0 || hasChanges(tx); },
+      canRedo: function () { return redoStack.length > 0; },
+      stop: function () {
+        commit();
+        observer.disconnect();
+        clearTimeout(timer);
+      }
+    };
+  }
+
+  /* 保存前剥离工具运行时痕迹；保留用户改过的 inline style 与 DOM 顺序。 */
+  function cleanupWebToolClone(clone) {
+    $all('pd-webtool', clone).forEach(function (el) { el.remove(); });
+    $all('style[data-pdwt-page-style]', clone).forEach(function (el) { el.remove(); });
+    $all('.pdwt-resize', clone).forEach(function (el) { el.remove(); });
+    $all('visbug-label,visbug-handle,visbug-handles,visbug-hover,visbug-corners,visbug-grip,' +
+      'visbug-boxmodel,visbug-metatip,visbug-ally,visbug-distance,visbug-gridlines,visbug-overlay,' +
+      'visbug-offscreen-label,visbug-hotkeys', clone)
+      .forEach(function (el) { el.remove(); });
+
+    var attrs = [
+      'data-selected', 'data-selected-hide', 'data-label-id', 'data-measuring',
+      'data-outward', 'data-allytip', 'data-metatip', 'data-pseudo-select',
+      'visbug-drag-src', 'visbug-drag-container', 'data-pd-webtool-root'
+    ];
+    /* 只有工具确实给元素加过 draggable 时才清理；没开过工具时保留原型自带的 draggable。
+     * 工具开启时 root 上有 data-pd-webtool-root，即使原型原本没有 draggable 也能判定。 */
+    var hasDragMarkers = $all('[data-pd-drag-orig]', clone).length > 0 ||
+      $all('[data-pd-webtool-root]', clone).length > 0;
+    $all('*', clone).forEach(function (el) {
+      attrs.forEach(function (a) { el.removeAttribute(a); });
+      if (hasDragMarkers && el.hasAttribute('draggable') && !el.hasAttribute('data-pd-drag-orig')) {
+        el.removeAttribute('draggable');
+      }
+      el.removeAttribute('data-pd-drag-orig');
+    });
+    var body = $('body', clone);
+    if (body) body.classList.remove('pd-webtool-on');
+    var wtBtn = $('[data-pd-webtool-btn]', clone);
+    if (wtBtn) {
+      wtBtn.classList.remove('on');
+      wtBtn.setAttribute('aria-pressed', 'false');
+    }
+  }
+
   /* ════════════════ 启动 ════════════════ */
   function init() {
     initMermaid();
@@ -1596,6 +1911,7 @@
     setupGraphZoomShell();
     setupOrigShots();
     setupPrd();
+    setupWebTool();
     $all('.pd-flow-card').forEach(function (card, i) { setupFlowCard(card, i); });
     $all('[data-edit]').forEach(function (el) {
       makeEditable(el, el.getAttribute('data-edit') === 'multi');
@@ -1618,7 +1934,14 @@
       saveAs: saveAsFile,
       setActiveSite: setActiveSite,
       renderPrd: renderPrdView,
-      renderMd: renderMd
+      renderMd: renderMd,
+      webTool: {
+        open: openWebTool,
+        close: closeWebTool,
+        isOpen: webToolOn,
+        undo: function () { if (webToolHistory) webToolHistory.undo(); },
+        redo: function () { if (webToolHistory) webToolHistory.redo(); }
+      }
     };
   }
 

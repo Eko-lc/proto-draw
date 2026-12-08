@@ -36,7 +36,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 
 ## 完整骨架模板
 
-生成时复制本模板，按注释填充。`<head>` 内五对标记块**必须带**（内容留空，注入脚本回填），顺序固定：`theme → shared → layout → mermaid → draw`。
+生成时复制本模板，按注释填充。`<head>` 内六对标记块**必须带**（内容留空，注入脚本回填），顺序固定：`theme → shared → layout → mermaid → webtool → draw`。
 
 ```html
 <!DOCTYPE html>
@@ -46,7 +46,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>{页面名} · 原型</title>
 
-<!-- 五对注入标记块：顺序固定，mermaid 必须在 draw 之前；块内留空，跑 inject-assets.mjs 回填 -->
+<!-- 六对注入标记块：顺序固定，mermaid / webtool 必须在 draw 之前；块内留空，跑 inject-assets.mjs 回填 -->
 <!-- @proto-draw:theme:start -->
 <!-- @proto-draw:theme:end -->
 <!-- @proto-draw:shared:start -->
@@ -55,6 +55,8 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 <!-- @proto-draw:layout:end -->
 <!-- @proto-draw:mermaid:start -->
 <!-- @proto-draw:mermaid:end -->
+<!-- @proto-draw:webtool:start -->
+<!-- @proto-draw:webtool:end -->
 <!-- @proto-draw:draw:start -->
 <!-- @proto-draw:draw:end -->
 
@@ -91,9 +93,10 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
       <span class="pd-status" data-pd-status>双击任意文字可编辑</span>
       <div class="pd-tree-actions-row">
         <button class="pd-zbtn" data-pd-tour-btn>🧭 跟流程走</button>
-        <button class="pd-zbtn" data-pd-save-original>💾 保存原文件</button>
+        <button class="pd-zbtn" data-pd-save-original title="保存到原件（⌘/Ctrl+S）">💾 保存到原件</button>
       </div>
-      <button class="pd-zbtn" data-pd-save-as>💾 保存到文件</button>
+      <button class="pd-zbtn" data-pd-save-as title="另存为（⇧⌘/Ctrl+S）">💾 另存为</button>
+      <button class="pd-zbtn" data-pd-webtool-btn aria-pressed="false" title="网页工具（⌘/Ctrl+Shift+E）">🛠 网页工具</button>
     </div>
     <div class="pd-tree-foot">双击编辑 · ←→ 切站 · 横向滚动看完整原型</div>
     <!-- 收缩窄条：收起后仅显示展开按钮 -->

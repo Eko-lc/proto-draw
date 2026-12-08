@@ -8,15 +8,16 @@
  *   <style> ...theme.css 注入内容... </style>
  *   <!-- @proto-draw:theme:end -->
  *
- * 支持六个块（各全文件唯一）：
+ * 支持七个块（各全文件唯一）：
  *   theme   → assets/theme.css        （主题 token，注入为 <style>）
  *   shared  → assets/shared.css       （原型组件类骨架，注入为 <style>）
  *   layout  → assets/app-layout.css   （两栏布局骨架，注入为 <style>）
  *   mermaid → assets/vendor/mermaid.min.js（渲染库，注入为 <script>）
+ *   webtool → assets/vendor/proto-webtool.min.js（网页工具引擎，注入为 <script>）
  *   draw    → assets/proto-draw.js    （交互运行时，注入为 <script>）
  *   shot    → 原图截图 base64 内嵌（<img>；可出现多次，位置在 .pd-orig-img 容器内）
  *
- * 顺序约束：mermaid 必须在 draw 之前（后者调用 window.mermaid）。
+ * 顺序约束：mermaid / webtool 必须在 draw 之前（后者依赖前者提供的全局能力）。
  *
  * shot 块（原图对照，可多次出现）：
  *   <!-- @proto-draw:shot:start data-src="screenshots/home.png" data-alt="主页现状截图" -->
@@ -48,6 +49,7 @@ const BLOCKS = [
   { name: 'shared',  assetFile: 'shared.css',            tag: 'style'  },
   { name: 'layout',  assetFile: 'app-layout.css',        tag: 'style'  },
   { name: 'mermaid', assetFile: 'vendor/mermaid.min.js', tag: 'script', banner: MERMAID_BANNER },
+  { name: 'webtool', assetFile: 'vendor/proto-webtool.min.js', tag: 'script' },
   { name: 'draw',    assetFile: 'proto-draw.js',         tag: 'script' },
 ];
 
@@ -187,7 +189,7 @@ function injectOneFile(htmlPath) {
     console.error(`✗ ${htmlPath}: shot 块有错误，本文件未写入（修复后重跑）`);
   }
 
-  /* 顺序校验：draw 依赖 mermaid，mermaid 必须在前 */
+  /* 顺序校验：draw 依赖 mermaid / webtool，二者必须在前 */
   if (refreshedBlocks.includes('draw')) {
     if (!refreshedBlocks.includes('mermaid')) {
       console.error(`✗ ${htmlPath}: 有 draw 块但缺 mermaid 块，交互运行时无法启动（补一对 @proto-draw:mermaid 标记）`);
@@ -198,6 +200,15 @@ function injectOneFile(htmlPath) {
       const dIdx = html.indexOf('<!-- @proto-draw:draw:start -->');
       if (mIdx > dIdx) {
         console.error(`✗ ${htmlPath}: mermaid 块必须位于 draw 块之前（前者提供渲染库）`);
+        process.exitCode = 1;
+        hasBrokenBlock = true;
+      }
+    }
+    if (refreshedBlocks.includes('webtool')) {
+      const wIdx = html.indexOf('<!-- @proto-draw:webtool:start -->');
+      const dIdx = html.indexOf('<!-- @proto-draw:draw:start -->');
+      if (wIdx > dIdx) {
+        console.error(`✗ ${htmlPath}: webtool 块必须位于 draw 块之前（运行时按需挂载 <pd-webtool>）`);
         process.exitCode = 1;
         hasBrokenBlock = true;
       }
