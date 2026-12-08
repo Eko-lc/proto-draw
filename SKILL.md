@@ -87,7 +87,7 @@ description: >
 node <SKILL>/assets/inject-assets.mjs {workdir}/{slug}/index.html
 ```
 
-回填 theme/shared/layout/mermaid/draw 五块与截图 base64，产物自包含。  
+回填 theme/shared/layout/mermaid/webtool/draw 六块与截图 base64，产物自包含。  
 改主题（`assets/theme.css`）或组件样式后重跑一次，所有原型统一换肤。
 
 ### 第 7 步：校验
@@ -100,9 +100,10 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 
 ### 第 8 步：交付
 
-`present_files` 打开 `index.html`，附三行使用说明：  
+`present_files` 打开 `index.html`，附四行使用说明：  
 左栏「🧭 跟流程走」按业务流程导览 / 双击文字可编辑（含左栏分组、菜单、原型全部文本元素、功能概览与 PRD）/  
-「保存原文件」首次绑定当前 HTML 后直接覆盖，「保存到文件」用于另存到新文件。
+左栏「🛠 网页工具」进入原型窗口布局编辑（仅右侧原型窗口内，可拖拽排序、调样式、改尺寸、撤销重做）/  
+「保存到原件」首次绑定当前 HTML 后直接覆盖，「另存为」另存为新文件。
 
 ## 路径约定
 
@@ -121,9 +122,10 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 | 看原型   | 左栏树切站；桌面 1460×910、移动 390×844；框内内容先滚，同方向到边缘后接续滚动整个右侧原型面板                                  |
 | 收侧栏   | 左侧导航有独立收缩图标（‹/›）：收起后保留窄条，窄条上点箭头复原                                             |
 | 改文字   | **双击**：左栏分组、菜单及其他文案、原型内所有文本元素、同站功能概览、PRD 源码模式                         |
+| 网页工具 | 左栏「🛠 网页工具」或 `⌘/Ctrl+Shift+E`：**仅右侧原型窗口内**可拖拽排序、自由位移、改颜色、删除/复制/插入、属性面板（宽高/内外边距数值）、撤销重做；工具右上角 `?` 悬停看说明；⌘/Ctrl+S 保存 |
 | 看原图   | section 标题行「📷 原图」→ 浮层展开（截图仅对照，新图为主体）                                         |
-| 保存原文件 | 左栏「💾 保存原文件」或 ⌘/Ctrl+S：首次选择当前 HTML 并记住文件句柄，之后直接覆盖                             |
-| 保存到文件 | 左栏「💾 保存到文件」或 ⇧⌘/Ctrl+S：另存新文件，默认文件名为 `index.html`                           |
+| 保存到原件 | 左栏「💾 保存到原件」或 ⌘/Ctrl+S：首次选择当前 HTML 并记住文件句柄，之后直接覆盖该文件 |
+| 另存为   | 左栏「💾 另存为」或 ⇧⌘/Ctrl+S：另存为新文件，默认文件名为 `index.html`，原句柄不变 |
 | 导 PRD | 「需求说明-PRD」站的「⬇ 导出 PRD.md」同步本地文档                                                      |
 | 改流程图  | 在 PRD「源码编辑」修改 mermaid 代码块，按 ⌘/Ctrl+Enter 保存并重新渲染                                            |
 
@@ -143,15 +145,15 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 - 用户反馈改动 → 若涉需求变更，**先改 PRD.md 再改原型**（两处同步：重贴 `#pd-prd-source`）
 - 更新旧原型时，将入口改为 `index.html` 并同步引用。
 - 原型页内直接编辑落盘的修改（文字/说明）不需要 AI 介入
-- 「保存原文件」的句柄保存在浏览器 IndexedDB；首次需选择当前 HTML，后续可一键覆盖
+- 「保存到原件」的句柄保存在浏览器 IndexedDB；首次需选择当前 HTML，后续可一键覆盖
 - 改主题 / 组件样式 → 改 `assets/` 单源 → 重跑注入，全部原型刷新
-- 体积提示：内联 mermaid 后约 +3.4MB/文件，离线评审的代价；IM 传输建议压缩包
+- 体积提示：内联 mermaid 后约 +3.4MB、网页工具 +230KB/文件，离线评审的代价；IM 传输建议压缩包
 
 ## 质量红线
 
 1. 绘制前确认 PRD，用户明确要求跳过时按其指示执行
 2. 用 HTML、CSS 与本地模拟逻辑绘制；原网页截图通过「原图」入口查看
-3. validate.js 0 错误才交付；「保存原文件」后重开必须保留全部编辑
+3. validate.js 0 错误才交付；「保存到原件」后重开必须保留全部编辑
 4. 先复用项目组件、`theme.css` 和 `shared.css`，独有样式限定在原型业务内容内；Mermaid 源码跟随主题
 5. `#pd-prd-source` 与落盘 PRD.md 保持一字不差（导出可随时对账）
 6. 页面外壳固定为左导航 + 右内容两栏，不恢复顶部导航、全页说明栏或页面总览站
@@ -159,3 +161,4 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 8. 移动原型必须用 `.mobile-frame` + `.mobile-statusbar` + `.mobile-screen`，不得只缩窄桌面窗口
 9. 原型的静态文案可双击编辑；模拟计数和用户输入的派生内容由 Demo 逻辑更新
 10. 原型内容溢出时先在框内双向滚动，标题栏/状态栏/tabbar 相对原型框固定；框内到边缘后，同方向继续滚动整个右侧原型面板
+11. 网页工具只作用于右侧原型窗口（`.macos-window` / `.mobile-frame`）；左栏、PRD、功能概览和页面外壳不可选、不可改

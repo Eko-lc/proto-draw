@@ -5,7 +5,7 @@
  * 用法: node validate.js path/to/index.html
  *
  * 0 错误才可交付。校验项：
- *   E1  五对注入标记块（theme/shared/layout/mermaid/draw）成对且唯一
+ *   E1  六对注入标记块（theme/shared/layout/mermaid/webtool/draw）成对且唯一
  *   E2  mermaid 块位于 draw 块之前
  *   E3  shot 标记块成对、data-src 存在、图片文件真实存在、已注入（非空 img）
  *   E4  站点 .pd-site：data-site 唯一，首站「需求说明-PRD」默认打开，后接 ≥1 个 proto 站
@@ -20,7 +20,9 @@
  *       禁止旧版 .pd-canvas / .pd-canvas-inner / 缩放拖拽控件
  *   E13 功能概览联动指向：功能概览 li[data-target] 的 key 在原型内有挂点（data-comp=key
  *       或 data-change=N→change-N）；修改点在功能概览有对应条目（缺则警告）
- *   E14 双保存入口：data-pd-save-original / data-pd-save-as 各恰好 1 个
+ *   E14 双保存入口：data-pd-save-original / data-pd-save-as 各恰好 1 个，
+ *       按钮文字（保存到原件 / 另存为）与 title 快捷键提示符合约定
+ *   E15 网页工具：按钮与 webtool 注入块成对；静态 HTML 无工具运行时残留
  *   W1  有 .pd-orig-img 但 section 标题行缺 [data-pd-orig-btn]（原图无法展开）→ 按错误处理
  *   W2  原型站缺直接使用的 .macos-window（提示是否忘了画原型）
  *   W3  mermaid 源码疑似含 classDef/style 写死颜色（换肤不跟随，仅提示）
@@ -52,7 +54,7 @@ const countClass = (markup, name) => Array.from(markup.matchAll(/\sclass="([^"]*
 
 /* ---------- E1/E2 注入标记块 ---------- */
 console.log('▸ 注入标记块');
-const BLOCKS = ['theme', 'shared', 'layout', 'mermaid', 'draw'];
+const BLOCKS = ['theme', 'shared', 'layout', 'mermaid', 'webtool', 'draw'];
 const marks = {};
 for (const name of BLOCKS) {
   const s = html.split(`<!-- @proto-draw:${name}:start -->`).length - 1;
@@ -346,15 +348,53 @@ for (const [attr, label] of SIDE_BTNS) {
 
 /* ---------- E14 双保存入口 ---------- */
 console.log('▸ 双保存入口');
-for (const [attr, label] of [
-  ['data-pd-save-original', '保存原文件'],
-  ['data-pd-save-as', '保存到文件'],
+/* 按钮文字是给评审人看的约定文案：漂移就提示，避免骨架与脚本/文档各说各话 */
+for (const [attr, label, hotkey] of [
+  ['data-pd-save-original', '保存到原件', '⌘/Ctrl+S'],
+  ['data-pd-save-as', '另存为', '⇧⌘/Ctrl+S'],
 ]) {
   const n = (html.match(new RegExp(attr + '(?=[\\s=>])', 'g')) || []).length;
-  if (n !== 1) err(`[${attr}]（${label}）必须恰好 1 个，当前 ${n} 个`);
+  if (n !== 1) {
+    err(`[${attr}]（${label}）必须恰好 1 个，当前 ${n} 个`);
+    continue;
+  }
+  const tag = html.match(new RegExp(`<button\\b[^>]*${attr}[^>]*>([\\s\\S]*?)<\\/button>`, 'i'));
+  if (!tag) {
+    err(`[${attr}]（${label}）不在 <button> 内——左栏保存入口必须是按钮`);
+    continue;
+  }
+  const text = tag[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  if (!text.includes(label)) {
+    warn(`[${attr}] 按钮文字为「${text}」，约定为「${label}」——按 page-skeleton.md 对齐文案`);
+  }
+  const attrs = tag[0].slice(0, tag[0].indexOf('>'));
+  if (!/\stitle=/.test(attrs)) warn(`[${attr}] 按钮缺 title 快捷键提示（${hotkey}）`);
+  else if (!attrs.includes(hotkey)) warn(`[${attr}] 按钮 title 应含快捷键提示（${hotkey}）`);
 }
 if (/data-pd-save(?!-)(?=[\s=>])/.test(html)) {
-  warn('检测到旧版单一 data-pd-save 按钮——请拆成保存原文件 / 保存到文件');
+  warn('检测到旧版单一 data-pd-save 按钮——请拆成保存到原件 / 另存为');
+}
+
+/* ---------- E15 网页工具 ---------- */
+console.log('▸ 网页工具');
+const hasWebToolBtn = /data-pd-webtool-btn(?=[\s=>])/.test(html);
+const hasWebToolBlock = marks.webtool && marks.webtool.s === 1;
+if (hasWebToolBtn && !hasWebToolBlock) {
+  err('有 [data-pd-webtool-btn] 但缺 @proto-draw:webtool 标记块——跑 inject-assets.mjs 回填引擎');
+}
+if (!hasWebToolBtn && hasWebToolBlock) {
+  warn('有 webtool 注入块但缺 [data-pd-webtool-btn] 按钮——旧原型可忽略');
+}
+/* 只检查真实标记，忽略 script 内的 bundle 字符串（模板里有 visbug-* 标签） */
+const htmlMarkup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+if (/<pd-webtool[\s>]/.test(htmlMarkup)) {
+  err('静态 HTML 残留 <pd-webtool> 运行时节点——保存时应清理');
+}
+if (/<visbug-[a-z-]+[\s>]/.test(htmlMarkup)) {
+  err('静态 HTML 残留 visbug-* 选择层节点——保存时应清理');
+}
+if (/\s(?:data-selected|data-selected-hide|data-label-id|data-measuring|data-outward|data-allytip|data-metatip|data-pseudo-select|visbug-drag-src|visbug-drag-container)(?=[\s=>])/.test(htmlMarkup)) {
+  warn('静态 HTML 残留网页工具选择层属性——保存时应清理');
 }
 
 /* ---------- 汇总 ---------- */
