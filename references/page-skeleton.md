@@ -97,10 +97,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
         <button class="pd-zbtn" data-pd-tour-btn>🧭 跟流程走</button>
         <button class="pd-zbtn" data-pd-save-original title="保存到原件（⌘/Ctrl+S）">💾 保存到原件</button>
       </div>
-      <div class="pd-tree-actions-row">
-        <button class="pd-zbtn" data-pd-save-as title="另存为（⇧⌘/Ctrl+S）">💾 另存为</button>
-        <button class="pd-zbtn" data-pd-copy-btn aria-pressed="false" title="文案锚点：弹窗 / 提示等动态文案的唯一来源（双击条目改字）">🔤 文案</button>
-      </div>
+      <button class="pd-zbtn" data-pd-save-as title="另存为（⇧⌘/Ctrl+S）">💾 另存为</button>
       <button class="pd-zbtn" data-pd-webtool-btn aria-pressed="false" title="网页工具（⌘/Ctrl+Shift+E）">🛠 网页工具</button>
     </div>
     <div class="pd-tree-foot">双击编辑 · ←→ 切站 · 横向滚动看完整原型</div>
@@ -290,7 +287,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 </div>
 
 <!-- 文案锚点：弹窗 / 提示 / 脚本拼接句的唯一来源。必须排在调用 pdCopy 的业务脚本之前；
-     默认隐藏，左栏「🔤 文案」打开编辑。每条 = data-copy="全局唯一 key" + 纯文本（变量写 {name}，由脚本传值） -->
+     默认隐藏，⌘/Ctrl+Shift+L 打开浮层编辑。每条 = data-copy="全局唯一 key" + 纯文本（变量写 {name}，由脚本传值） -->
 <div id="pd-copy" hidden>
   <!-- 示例：<p data-copy="p1.confirm">确认授权「{name}」引用商品中台全部商品？</p> -->
 </div>
@@ -373,7 +370,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 text: '确认授权「' + name + '」引用商品中台全部商品？'
 ```
 
-**编辑入口**：左栏「🔤 文案」→ 浮层列出全部锚点，双击条目改字，变量以 chip 提示；改动随「保存到原件 / 另存为」写进 HTML。浮层是运行时产物，不落盘。
+**编辑入口**：不占左栏——评审界面只留业务与流程按钮。需要就地改时按 `⌘/Ctrl+Shift+L`（或调 `protoDraw.openCopy()`）打开浮层，双击条目改字，变量以 chip 提示。锚点本身就在 DOM 里，「保存到原件 / 另存为」默认把它一起写进 HTML，不需要额外动作；浮层是运行时产物，不落盘。
 
 **容错**：`pdCopy` 缺 key 或漏传变量时不静默清空，而是原样保留 `{name}` 并在控制台告警，评审时能立刻看出哪条没接上。
 

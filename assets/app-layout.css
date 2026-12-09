@@ -561,10 +561,6 @@ body.pd-webtool-on .pd-proto-body .pd-edit-hover:hover { outline: none; }
   background: var(--muted); font-size: 10.5px; color: var(--text-3);
 }
 .pd-copy-foot code { font-family: var(--font-mono); color: var(--text-2); }
-.pd-tree-actions [data-pd-copy-btn].on {
-  background: var(--primary-light); border-color: var(--primary);
-  color: var(--primary); font-weight: 600;
-}
 
 /* ══════════ 原型图内流转（data-goto，分叉流转的页内路径） ══════════ */
 /* 原型常态只显示产品控件，流转模式才生成徽标和提示框。 */

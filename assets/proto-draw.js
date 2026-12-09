@@ -677,22 +677,6 @@
     });
   }
 
-  /* 旧产物没有文案入口时补一个按钮，重跑注入即可获得 */
-  function ensureCopyButton() {
-    if ($('[data-pd-copy-btn]')) return;
-    var actions = $('.pd-tree-actions');
-    if (!actions) return;
-    var btn = document.createElement('button');
-    btn.className = 'pd-zbtn';
-    btn.setAttribute('data-pd-copy-btn', '');
-    btn.setAttribute('aria-pressed', 'false');
-    btn.title = '文案锚点：弹窗 / 提示等动态文案的唯一来源';
-    btn.textContent = '🔤 文案';
-    var webtool = $('[data-pd-webtool-btn]', actions);
-    if (webtool && webtool.parentNode === actions) actions.insertBefore(btn, webtool);
-    else actions.appendChild(btn);
-  }
-
   function buildCopyPanel() {
     var mask = document.createElement('div');
     mask.className = 'pd-copy-mask';
@@ -768,12 +752,11 @@
     });
   }
 
+  /* 入口不走左栏按钮（评审界面要干净）：⌘/Ctrl+Shift+L 或 protoDraw.openCopy() */
   function openCopyPanel() {
     if (!copyPanel) copyPanel = buildCopyPanel();
     renderCopyList();
     copyPanel.classList.add('show');
-    var btn = $('[data-pd-copy-btn]');
-    if (btn) { btn.classList.add('on'); btn.setAttribute('aria-pressed', 'true'); }
     if (tour.active) endTour();
   }
 
@@ -782,8 +765,6 @@
     var editing = $('.pd-copy-mask [contenteditable]');
     if (editing) editing.blur();
     copyPanel.classList.remove('show');
-    var btn = $('[data-pd-copy-btn]');
-    if (btn) { btn.classList.remove('on'); btn.setAttribute('aria-pressed', 'false'); }
   }
 
   function toggleCopyPanel() {
@@ -830,6 +811,12 @@
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'e' || e.key === 'E')) {
       e.preventDefault();
       if (webToolOn()) closeWebTool(); else openWebTool();
+      return;
+    }
+    /* 文案锚点浮层：入口不进左栏（评审界面保持干净），只用快捷键与 protoDraw.openCopy() */
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'l' || e.key === 'L')) {
+      e.preventDefault();
+      toggleCopyPanel();
       return;
     }
     if (webToolOn()) {
@@ -2088,7 +2075,6 @@
 
   /* ════════════════ 启动 ════════════════ */
   function init() {
-    ensureCopyButton();
     initMermaid();
     collectSites();
     buildTree();
@@ -2113,7 +2099,6 @@
 
     bindTreeButton('[data-pd-save-original]', saveOriginalFile);
     bindTreeButton('[data-pd-save-as]', saveAsFile);
-    bindTreeButton('[data-pd-copy-btn]', toggleCopyPanel);
 
     /* hashchange 兜底：锚点默认导航 / 手动改 hash 时同步切站 */
     window.addEventListener('hashchange', function () {

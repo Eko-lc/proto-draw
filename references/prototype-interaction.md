@@ -92,7 +92,7 @@
 | `data-edit="multi"` | **双击** | blur | 多行/富内容（ul 列表、多段落） |
 | 原型内 input/select/textarea | 直接点击输入 | input/change 事件 | 默认按改稿保存值；演示输入用 `data-pd-demo-input`，随业务状态复位 |
 | PRD 源码 | 「源码编辑」模式 | ⌘/Ctrl+Enter | 写回 `#pd-prd-source` |
-| `#pd-copy` 文案锚点 | 左栏「🔤 文案」→ 浮层内**双击** | blur / Enter | 弹窗 / 提示 / 拼接句的唯一来源，回写锚点文本后随 HTML 保存 |
+| `#pd-copy` 文案锚点 | `⌘/Ctrl+Shift+L` → 浮层内**双击** | blur / Enter | 弹窗 / 提示 / 拼接句的唯一来源，回写锚点文本后随 HTML 保存；入口不占左栏 |
 
 ### 两个保存动作
 
@@ -172,7 +172,8 @@
 | 键 | 行为 |
 |---|---|
 | `← / →` | 上一站 / 下一站（导览激活时走导览站） |
-| `Esc` | 退出编辑 → 关 mermaid 全屏 → 关原图浮层 → 退导览（逐级） |
+| `Esc` | 退出编辑 → 关 mermaid 全屏 → 关原图浮层 → 关文案浮层 → 退导览（逐级） |
 | `⌘/Ctrl + S` | 保存到原件 |
 | `⇧⌘/Ctrl + S` | 另存为 |
+| `⌘/Ctrl + Shift + L` | 打开 / 关闭文案锚点浮层（不改左栏按钮） |
 | `⌘/Ctrl + Enter` | 编辑器内保存（mermaid / PRD 源码） |
