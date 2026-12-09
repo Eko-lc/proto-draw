@@ -5,7 +5,9 @@
  * 用法: node validate.js path/to/index.html
  *
  * 0 错误才可交付。校验项：
- *   E1  六对注入标记块（theme/shared/layout/mermaid/webtool/draw）成对且唯一
+ *   E1  六对注入标记块（theme/shared/layout/mermaid/webtool/draw）成对且唯一；
+ *       proto-draw 产物（含 pd-stage / webtool 按钮 / 任一标记）缺块即报错，
+ *       非产物才降级为提示
  *   E2  mermaid 块位于 draw 块之前
  *   E3  shot 标记块成对、data-src 存在、图片文件真实存在、已注入（非空 img）
  *   E4  站点 .pd-site：data-site 唯一，首站「需求说明-PRD」默认打开，后接 ≥1 个 proto 站
@@ -83,7 +85,15 @@ if (marks.draw.s > 0 && marks.mermaid.s > 0) {
   if (mIdx > dIdx) err('mermaid 块必须位于 draw 块之前');
 }
 const missing = BLOCKS.filter((n) => marks[n].s === 0);
-if (missing.length) warn(`未发现标记块：${missing.join(' / ')}（未注入或非本 skill 产物）`);
+if (missing.length) {
+  /* 产物外壳在但缺块 → 硬错误：webtool 缺块会让「网页工具」点击即报资源未注入 */
+  const isArtifact = /class="pd-stage"|data-pd-webtool-btn|id="pd-prd-source"/.test(html);
+  if (isArtifact) {
+    err(`缺注入标记块：${missing.join(' / ')}——proto-draw 产物六块必须齐全；跑 inject-assets.mjs 会自动补全并注入`);
+  } else {
+    warn(`未发现标记块：${missing.join(' / ')}（未注入或非本 skill 产物）`);
+  }
+}
 
 /* ---------- E3 shot 块 ---------- */
 console.log('▸ 原图截图块');
@@ -464,7 +474,7 @@ console.log('▸ 网页工具');
 const hasWebToolBtn = /data-pd-webtool-btn(?=[\s=>])/.test(html);
 const hasWebToolBlock = marks.webtool && marks.webtool.s === 1;
 if (hasWebToolBtn && !hasWebToolBlock) {
-  err('有 [data-pd-webtool-btn] 但缺 @proto-draw:webtool 标记块——跑 inject-assets.mjs 回填引擎');
+  err('有 [data-pd-webtool-btn] 但缺 @proto-draw:webtool 标记块——「网页工具」会点不开；跑 inject-assets.mjs 自动补全并回填引擎');
 }
 if (!hasWebToolBtn && hasWebToolBlock) {
   warn('有 webtool 注入块但缺 [data-pd-webtool-btn] 按钮——旧原型可忽略');

@@ -92,6 +92,7 @@ node <SKILL>/assets/inject-assets.mjs {workdir}/{slug}/index.html
 ```
 
 回填 theme/shared/layout/mermaid/webtool/draw 六块与截图 base64，产物自包含。  
+六块缺一不可：脚本会对本 skill 产物（含 `pd-stage` 外壳、webtool 按钮或任一标记）自动补全缺失的标记块并打印警告，补全后逐块断言——`webtool` 块内必须含 `pd-webtool` 引擎定义；退出码非 0 即注入失败，不得交付。  
 改主题（`assets/theme.css`）或组件样式后重跑一次，所有原型统一换肤。
 
 ### 第 7 步：校验
@@ -100,7 +101,7 @@ node <SKILL>/assets/inject-assets.mjs {workdir}/{slug}/index.html
 node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 ```
 
-**0 错误才可交付**。警告逐条评估。打开注入后的本地 HTML，按 PRD 验证主流程及已纳入范围的异常和恢复分支，再测试键盘、保存重开和约定设备。需对照的页面和状态在相同视口下核对。
+**0 错误才可交付**。警告逐条评估。E1 对 proto-draw 产物把缺失的标记块（含 `webtool`）按错误拦截、不降级为警告，E15 另外核对按钮与 webtool 块成对。打开注入后的本地 HTML，按 PRD 验证主流程及已纳入范围的异常和恢复分支，再测试键盘、保存重开和约定设备；「🛠 网页工具」必须能直接打开。需对照的页面和状态在相同视口下核对。
 
 改版站额外核对一遍：把改动清单逐条对照图上标注，确认每个新增/修改/删除元素都能定位到「改动 N」；开启「✎ 改动」看本站标注是否常驻、编号是否连续、类型（`+N` / `N` / `−N`）是否与说明一致。
 
@@ -154,6 +155,7 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 - 原型页内直接编辑落盘的修改（文字/说明）不需要 AI 介入
 - 「保存到原件」的句柄保存在浏览器 IndexedDB；首次需选择当前 HTML，后续可一键覆盖
 - 改主题 / 组件样式 → 改 `assets/` 单源 → 重跑注入，全部原型刷新
+- 旧原型升级到当前版本：直接重跑注入——缺失的标记块（含 `webtool`）会自动补全并打印警告，随后跑 validate 对账；不要手改注入块内容
 - 体积提示：内联 mermaid 后约 +3.4MB、网页工具 +230KB/文件，离线评审的代价；IM 传输建议压缩包
 
 ## 质量红线

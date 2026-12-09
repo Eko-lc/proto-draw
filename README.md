@@ -187,7 +187,7 @@ PRD.md（六章）── GATE：用户确认 ──┐
   ↓                              │
 index.html（骨架 + 数据区）        │
   ↓                              │
-inject-assets.mjs（回填 5 块 + 截图）│
+inject-assets.mjs（回填 6 块 + 截图）│
   ↓                              │
 validate.js（0 错误门禁）──────────┘
   ↓
@@ -221,6 +221,8 @@ validate.js（0 错误门禁）──────────┘
 `inject-assets.mjs` 只替换标记**之间**的内容，标记外的手写样式永远不被碰。由此得到两个好处：一是单一源——改 `assets/` 再重跑，全部原型一致；二是可 diff——注入块之外才是本次需求真正的改动。
 
 顺序约束是硬性的：`mermaid` 必须在 `draw` 之前，后者启动时要用 `window.mermaid`。`shot` 块可多次出现，`data-src` 相对 HTML 定位，单图 >600KB 直接拒注入（提示先 `sips -Z 1600` 压）。缺 `end`、缺图、格式不支持都是硬错误，该文件不写入，避免产出半成品。
+
+六个块缺一不可，但**只有 `shot` 会按需出现**：判定为 proto-draw 产物（含 `pd-stage` 外壳、webtool 按钮或任一标记）时，脚本会按固定顺序自动补全缺失的标记块并打印警告，随后逐块断言；`webtool` 块内必须真的含 `pd-webtool` 引擎定义，否则退出码非 0。这样漏写 `webtool` 时重跑注入即可修好，而不是点开工具才发现资源没注入。
 
 ### 5.3 运行时：编辑、导览、保存都靠 IndexedDB 句柄
 
@@ -259,7 +261,7 @@ validate.js（0 错误门禁）──────────┘
 | 双击文字改不了 | 该元素被标了 `data-no-edit`（派生值） | 派生内容由 Demo 逻辑更新，静态文案才可编辑 |
 | 点按钮没执行，反而进了编辑态 | 单击/双击竞争 | 用示例的 `onAction` 模式，单击延迟、双击取消动作 |
 | 保存后重开，改动丢了 | 首次未选择当前 HTML，写了别的文件 | 用「保存到原件」并选中正在看的这个 HTML；句柄存 IndexedDB，换浏览器/无痕模式会丢 |
-| 网页工具打不开 | 旧原型没有 webtool 注入块 | 跑 `inject-assets.mjs` 回填 `@proto-draw:webtool` |
+| 网页工具打不开 | 旧原型缺 `webtool` 注入块 | 跑 `inject-assets.mjs`——缺标记会自动补全并回填引擎；退出码非 0 表示仍失败 |
 | 网页工具改到了左栏/PRD | 选中的不是原型窗口 | 工具只接受 `.macos-window` / `.mobile-frame` 内的元素；先切到原型站 |
 | 换主题后 mermaid 颜色不对 | mermaid 取色器不认 `oklch` / `color-mix` | 运行时已做 rgb 回落；自定义 `classDef` 写死颜色会不跟随（W3 提示），改 `theme.css` 变量 |
 | 离线打开字体变样 | 主题里 `@import` 了 Google Fonts | 交付前确认字体在本地可用，或改用随包字体栈 |

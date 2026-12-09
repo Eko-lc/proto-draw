@@ -9406,7 +9406,11 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     var frame = activeProtoFrame();
     if (!frame) { flash('先切到原型站，再打开网页工具'); return; }
     if (!window.customElements || !customElements.get('pd-webtool')) {
-      flash('网页工具资源未注入：请重跑 inject-assets.mjs');
+      /* 分开提示：缺标记 vs 有标记但引擎没载入（后者多半是块空或 vendor 异常） */
+      var hasWebtoolMark = !!(document.head && document.head.innerHTML.indexOf('@proto-draw:' + 'webtool') !== -1);
+      flash(hasWebtoolMark
+        ? '网页工具引擎未载入：webtool 块为空或脚本异常，重跑 inject-assets.mjs（会自动补全并回填）'
+        : '网页工具未启用：HTML 缺 webtool 标记块，重跑 inject-assets.mjs 会自动补全后回填');
       return;
     }
     var site = frame.closest('.pd-site');

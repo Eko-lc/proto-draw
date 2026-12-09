@@ -38,6 +38,8 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 
 生成时复制本模板，按注释填充。`<head>` 内六对标记块**必须带**（内容留空，注入脚本回填），顺序固定：`theme → shared → layout → mermaid → webtool → draw`。
 
+> 写完先自查一遍：漏掉任何一对（尤其 `webtool`）都会让对应能力在运行时失效——注入脚本虽然会自动补全缺失块并打印警告，但补全属于兜底，不应依赖。`webtool` 块缺失时，左栏「🛠 网页工具」点击即失败。
+
 ```html
 <!DOCTYPE html>
 <html lang="zh-CN">

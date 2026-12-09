@@ -93,6 +93,7 @@
 | 现象 | 原因 | 修复 |
 |---|---|---|
 | 页面全灰无内容 | layout 块未注入 | 跑 inject-assets.mjs |
+| 点「🛠 网页工具」提示资源未注入 | HTML 漏写 `@proto-draw:webtool` 标记块，或该块为空 | 重跑 inject-assets.mjs（缺标记会自动补全并注入）；validate 的 E1/E15 现在按错误拦截 |
 | mermaid 白屏 | mermaid 块缺或在 draw 之后 | 调整标记块顺序重注入 |
 | 树空白 | 正常（运行时生成）；若 JS 报错则看控制台 | 检查 draw 块是否注入成功 |
 | 双击不可编辑 | 目标在 `[data-no-edit]` 内，或不含任何文本节点 | 移除 no-edit；图标类元素编辑其同组文案，不把纯图形当文本 |
