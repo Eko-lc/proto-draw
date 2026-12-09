@@ -73,9 +73,9 @@
 | `data-change="<N>"` | 原型元素（**改动点**，改版站必挂） | 悬停对应说明时显示红框和编号；N 站内按阅读顺序递增 |
 | `data-change-kind="add\|mod\|del"` | 与 data-change 同元素 | 新增/修改（默认）/删除，决定徽章 `+N` / `N` / `−N` 与框线（实线/虚线/点线） |
 | `data-target="<key>"` | 功能概览 li | hover 高亮原型内挂点；改动点条目写 `change-<N>`；多对一逗号分隔 |
-| `data-pd-changes` | section 标题行按钮 | 「✎ 改动」开关：本站改动标注常驻显示/隐藏；无 data-change 的站运行时自动隐藏 |
+| `data-pd-changes` | section 标题行按钮 | 「✎ 改动」：默认显示本站改动标注，点击临时收起/恢复；无 data-change 的站运行时自动隐藏 |
 
-- **常驻与按需两级呈现**：默认只在悬停说明条目时显示红框；开启「✎ 改动」后 `body.pd-changes-on` 让本站全部改动点常驻，扫图即见全貌。常驻用内描边（`box-shadow: inset`），避免被 overflow 容器裁掉
+- **标注默认显示**：页面加载即有 `body.pd-changes-on`，本站全部改动点常驻（扫图即见全貌）；「✎ 改动」按钮仅用于临时收起/恢复。常驻用内描边（`box-shadow: inset`），避免被 overflow 容器裁掉；收起后悬停说明条目仍可临时定位
 - **视觉键分离**：红框 = outline dashed（评审语义固定色）；联动高亮 = box-shadow 外发光（主色）；编辑态 = outline dashed primary——三者互不覆盖
 - 改动点挂点元素若 position 为 static，运行时自动补 `relative`（徽章定位需要；已定位元素不动）
 - `data-comp` / `data-change` / `data-goto` 元素内的文本都可双击编辑

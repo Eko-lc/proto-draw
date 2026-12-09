@@ -149,8 +149,8 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
               <div class="pd-proto-actions">
                 <!-- 有截图才写原图按钮，与下方截图块成对 -->
                 <button class="pd-orig-btn" data-pd-orig-btn hidden>📷 原图</button>
-                <!-- 改动标注常驻开关：无 data-change 的站运行时自动隐藏 -->
-                <button class="pd-zbtn" data-pd-changes title="常驻显示本站新增/修改/删除标记（＋新增 · N 修改 · −删除）">✎ 改动</button>
+                <!-- 改动标注默认显示；此按钮仅用于临时收起/恢复，无 data-change 的站运行时自动隐藏 -->
+                <button class="pd-zbtn" data-pd-changes title="本站新增/修改/删除标记（默认显示，点击收起）">✎ 改动</button>
                 <button class="pd-zbtn" data-pd-flows title="点亮全部流转指向（↗徽标=可点击跳转目标站）">⇄ 流转</button>
               </div>
             </div>
@@ -217,7 +217,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
                 <span data-edit>{移动端页面标题}</span>
               </div>
               <div class="pd-proto-actions">
-                <button class="pd-zbtn" data-pd-changes title="常驻显示本站新增/修改/删除标记（＋新增 · N 修改 · −删除）">✎ 改动</button>
+                <button class="pd-zbtn" data-pd-changes title="本站新增/修改/删除标记（默认显示，点击收起）">✎ 改动</button>
                 <button class="pd-zbtn" data-pd-flows>⇄ 流转</button>
               </div>
             </div>
@@ -398,12 +398,12 @@ text: '确认授权「' + name + '」引用商品中台全部商品？'
 
 ## 说明联动体系（data-comp / data-change / data-target）
 
-原型元素与同页功能概览条目 hover 双向高亮（站点级 scope）；改版站另有常驻「✎ 改动」模式。完整规则见 [`original-shot.md`](original-shot.md#改动标注有原图或已有功能页面时必做)，机制细节见 [`prototype-interaction.md`](prototype-interaction.md)。
+原型元素与同页功能概览条目 hover 双向高亮（站点级 scope）；改版站的改动标注默认常驻，「✎ 改动」按钮可临时收起。完整规则见 [`original-shot.md`](original-shot.md#改动标注有原图或已有功能页面时必做)，机制细节见 [`prototype-interaction.md`](prototype-interaction.md)。
 
 | 写法 | 挂点 | 说明 |
 |---|---|---|
 | `data-comp="goods-rows"` | 原型组件 | 通用联动标记；key 在站内唯一，跨站可重名 |
-| `data-change="1"` | 原型元素（改动点） | 悬停对应说明时显示红框和编号；开启「✎ 改动」后常驻；N 站内按阅读顺序递增 |
+| `data-change="1"` | 原型元素（改动点） | 默认显示红框和编号，「✎ 改动」可临时收起；N 站内按阅读顺序递增 |
 | `data-change-kind="add"` | 同上元素 | 改动类型：`add` 新增 / `mod` 修改（默认）/ `del` 删除；决定徽章为 `+N` / `N` / `−N` 与框线样式 |
 | `data-target="goods-rows"` | 同页功能概览 `<li>` | 对应原型组件；改动点写 `change-1`；多对一逗号分隔 |
 

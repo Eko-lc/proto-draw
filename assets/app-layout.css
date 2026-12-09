@@ -602,7 +602,7 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
  *   add → 实线框 + 红底圆角方徽章「+N」；mod → 虚线框 + 红底圆徽章「N」；del → 点线框 + 白底红字徽章「−N」 */
 :root { --shot-mark: oklch(0.58 0.22 27); }
 /* 改动点标记：原型元素挂 data-change=<N 纯编号> + data-change-kind=<add|mod|del>（省略=mod）。
- * 悬停说明条目时显示；开启「✎ 改动」后常驻显示（扫图即见全部改动点）。
+ * 默认由运行时给 body 挂 pd-changes-on → 打开产物即常驻显示；「✎ 改动」按钮可临时收起。
  * 徽章走伪元素（不进 DOM，序列化零残留）；挂点元素须保证 position 非 static（生成规范控制）。 */
 .pd-proto-body .macos-window [data-change].is-highlight,
 .pd-proto-body .mobile-frame [data-change].is-highlight,

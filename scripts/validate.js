@@ -397,9 +397,9 @@ sites.filter((s) => s.type === 'proto').forEach((s) => {
   if (!isRevise && markNums.size) {
     warn(`站点 ${s.id} 有改动标注但不是改版站（无原图、未标 data-revise）——补 section 的 data-revise 或原图截图`);
   }
-  /* 有标注但缺常驻开关：评审只能逐条 hover，扫不到全貌 */
+  /* 有标注但缺收起按钮：无法在评审时看干净画面 */
   if (markNums.size && !/data-pd-changes(?=[\s=>])/.test(block)) {
-    warn(`站点 ${s.id} 有改动标注但标题行缺「✎ 改动」开关（data-pd-changes）——无法常驻查看全部改动`);
+    warn(`站点 ${s.id} 有改动标注但标题行缺「✎ 改动」按钮（data-pd-changes）——无法临时收起标注`);
   }
   /* 改版站零改动标注的兜底提示：有原图但标了 copy 模式而实际改了东西 */
   if (hasOrig && origMode === 'copy' && markNums.size) {

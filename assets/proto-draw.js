@@ -1125,18 +1125,26 @@
     });
   }
 
-  /* ════════════════ 6c. 改动标注常驻模式（✎ 改动） ════════════════ */
-  /* 默认只在悬停说明条目时显红框；评审要「一眼看全哪些是新增/修改」时点标题行「✎ 改动」，
-   * body 挂 pd-changes-on 让本站全部 [data-change] 常驻显示（三态徽章见 app-layout.css）。
+  /* ════════════════ 6c. 改动标注默认常驻（✎ 改动） ════════════════ */
+  /* 打开产物即显示全部改动标注——评审不用点任何按钮就能看到哪里新增/修改/删除。
+   * 标题行「✎ 改动」按钮改为「临时收起 / 恢复」：body 挂 pd-changes-on 控制常驻，
+   * 收起后仍可在悬停说明条目时临时定位（三态徽章见 app-layout.css）。
    * 状态跨站同步；无改动标记的站隐藏按钮（不留死开关）。 */
   function setupChangeMarks() {
     var btns = $all('[data-pd-changes]');
     if (!btns.length) return;
+    if (!$('[data-change]')) { /* 全新需求：没有标注可显示 */
+      btns.forEach(function (btn) { btn.hidden = true; });
+      return;
+    }
+    /* 默认显示：页面打开即常驻，按钮点亮；点击一次收起，再点恢复 */
+    document.body.classList.add('pd-changes-on');
     btns.forEach(function (btn) {
       var body = btn.closest('.pd-proto-body');
-      var hasMarks = body ? !!$('[data-change]', body) : !!$('[data-change]');
+      var hasMarks = body ? !!$('[data-change]', body) : false;
       if (!hasMarks) { btn.hidden = true; return; }
-      btn.setAttribute('aria-pressed', 'false');
+      btn.classList.add('on');
+      btn.setAttribute('aria-pressed', 'true');
       btn.addEventListener('click', function () {
         var on = document.body.classList.toggle('pd-changes-on');
         btns.forEach(function (b) {
