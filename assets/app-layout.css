@@ -496,6 +496,76 @@ body.pd-webtool-on .pd-proto-body .pd-edit-hover:hover { outline: none; }
 }
 .pd-orig-close:hover { color: var(--destructive); }
 
+/* ══════════ 文案锚点浮层（#pd-copy 的编辑入口） ══════════ */
+/* 动态文案的唯一来源在 #pd-copy；浮层只做镜像，编辑回写锚点文本，序列化自然保留 */
+.pd-copy-mask {
+  position: fixed; inset: 0; z-index: 105;
+  background: color-mix(in oklch, var(--foreground) 45%, transparent);
+  backdrop-filter: blur(3px);
+  display: none; align-items: center; justify-content: center; padding: 40px;
+}
+.pd-copy-mask.show { display: flex; }
+.pd-copy-panel {
+  width: min(720px, 92vw); max-height: min(720px, 82vh);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--background); border: 1px solid var(--border-2);
+  border-radius: var(--radius-card);
+  box-shadow: 0 24px 64px color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+.pd-copy-head {
+  flex: none; display: flex; align-items: baseline; gap: 10px;
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+}
+.pd-copy-title { font-size: 14px; font-weight: 700; }
+.pd-copy-sub { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-3); }
+.pd-copy-close {
+  flex: none; width: 24px; height: 24px; border: none; padding: 0; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-3); font-size: 13px;
+  border-radius: var(--radius-chip); cursor: pointer;
+}
+.pd-copy-close:hover { background: var(--muted); color: var(--foreground); }
+.pd-copy-list { flex: 1; overflow: auto; padding: 10px 14px 14px; }
+.pd-copy-item {
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 2px 12px;
+  padding: 10px; border-radius: var(--radius-chip);
+}
+.pd-copy-item + .pd-copy-item { border-top: 1px solid var(--border); }
+.pd-copy-item:hover { background: var(--muted); }
+.pd-copy-key {
+  align-self: start; padding-top: 2px; word-break: break-all;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3);
+}
+.pd-copy-text {
+  font-size: 12.5px; line-height: 1.65; color: var(--foreground);
+  cursor: text; border-radius: 4px; padding: 1px 2px;
+}
+.pd-copy-text:hover { background: color-mix(in oklch, var(--primary) 7%, transparent); }
+.pd-copy-text[contenteditable] {
+  background: var(--background); outline: 1px dashed var(--primary); outline-offset: 1px;
+}
+.pd-copy-vars {
+  grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px;
+  font-size: 10px; color: var(--text-3);
+}
+.pd-copy-vars span {
+  font-family: var(--font-mono); padding: 1px 6px; border-radius: var(--radius-chip);
+  background: var(--primary-light); color: var(--primary);
+}
+.pd-copy-empty {
+  padding: 32px 18px; text-align: center; color: var(--text-3);
+  font-size: 11.5px; line-height: 1.8;
+}
+.pd-copy-foot {
+  flex: none; padding: 9px 18px; border-top: 1px solid var(--border);
+  background: var(--muted); font-size: 10.5px; color: var(--text-3);
+}
+.pd-copy-foot code { font-family: var(--font-mono); color: var(--text-2); }
+.pd-tree-actions [data-pd-copy-btn].on {
+  background: var(--primary-light); border-color: var(--primary);
+  color: var(--primary); font-weight: 600;
+}
+
 /* ══════════ 原型图内流转（data-goto，分叉流转的页内路径） ══════════ */
 /* 原型常态只显示产品控件，流转模式才生成徽标和提示框。 */
 .pd-proto-body .macos-window [data-goto], .pd-proto-body .mobile-frame [data-goto] { cursor: pointer; position: relative; }

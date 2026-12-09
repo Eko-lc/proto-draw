@@ -97,7 +97,10 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
         <button class="pd-zbtn" data-pd-tour-btn>🧭 跟流程走</button>
         <button class="pd-zbtn" data-pd-save-original title="保存到原件（⌘/Ctrl+S）">💾 保存到原件</button>
       </div>
-      <button class="pd-zbtn" data-pd-save-as title="另存为（⇧⌘/Ctrl+S）">💾 另存为</button>
+      <div class="pd-tree-actions-row">
+        <button class="pd-zbtn" data-pd-save-as title="另存为（⇧⌘/Ctrl+S）">💾 另存为</button>
+        <button class="pd-zbtn" data-pd-copy-btn aria-pressed="false" title="文案锚点：弹窗 / 提示等动态文案的唯一来源（双击条目改字）">🔤 文案</button>
+      </div>
       <button class="pd-zbtn" data-pd-webtool-btn aria-pressed="false" title="网页工具（⌘/Ctrl+Shift+E）">🛠 网页工具</button>
     </div>
     <div class="pd-tree-foot">双击编辑 · ←→ 切站 · 横向滚动看完整原型</div>
@@ -286,6 +289,12 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
   </div>
 </div>
 
+<!-- 文案锚点：弹窗 / 提示 / 脚本拼接句的唯一来源。必须排在调用 pdCopy 的业务脚本之前；
+     默认隐藏，左栏「🔤 文案」打开编辑。每条 = data-copy="全局唯一 key" + 纯文本（变量写 {name}，由脚本传值） -->
+<div id="pd-copy" hidden>
+  <!-- 示例：<p data-copy="p1.confirm">确认授权「{name}」引用商品中台全部商品？</p> -->
+</div>
+
 <!-- TOUR 数据（JSON 数组；site 必须是已存在的 data-site；首站=prd，随后按业务顺序走 proto） -->
 <script type="application/json" id="pd-tour-data">
 [
@@ -327,6 +336,46 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 | 无标记的原型文本叶子 | **自动可编辑**：运行时对 `.pd-proto-body .macos-window` 内无子元素的文本节点自动挂双击编辑 | 原型图内所有文字（标题/按钮/表格/徽标…） |
 | `input` / `select` / `textarea`（原型内） | 直接输入；值实时同步 DOM 属性，随任一保存动作落盘 | 原型内输入框 |
 | `data-no-edit` | 挂在元素上：该元素及其子级禁止编辑 | 装饰性固定内容 |
+| `data-copy="key"` | 文案锚点：动态文案的唯一来源（见下节），写在 `#pd-copy` 内 | 弹窗 / 提示 / 拼接句 |
+
+## 文案锚点体系（data-copy）
+
+**要解决的问题**：弹窗、toast、由变量拼接的句子写在 `<script>` 里。双击编辑只作用于 DOM 文本叶子，保存又只序列化 DOM——script 里的字既改不到，也不会跟着页面文字更新。同一句话存在两处，必然漂移：改了页面那句，弹窗还是旧的。
+
+**规则**：
+
+1. 用户可见的动态文案在 `#pd-copy` **只写一次**，脚本一律用 `pdCopy(key, vars)` 读取
+2. `#pd-copy` 必须排在调用 `pdCopy` 的业务脚本**之前**，否则首屏取不到锚点
+3. key 建议 `{站点}.{场景}`（如 `p9.auth.ok`），**全局唯一**，validate 检查重复
+4. 变量写成 `{name}`，由脚本传对象；**不要把变量值写死进句子**
+5. 锚点只放纯文本：不放标签，不手写 HTML 实体
+6. 脚本里不再出现同一句中文文案——`tip` / `confirm` / `alert` 的文案参数全部来自 `pdCopy`
+
+**正确写法**：
+
+```html
+<div id="pd-copy" hidden>
+  <p data-copy="p9.auth.ok">确认授权「{name}」引用商品中台全部商品？</p>
+  <p data-copy="p9.auth.done">已授权「{name}」，可引用全部中台商品</p>
+  <p data-copy="p9.remove">确认将「{name}」从列表中移除？</p>
+</div>
+<script>
+  confirm9({
+    text: pdCopy('p9.auth.ok', { name: name }),
+    onOk: function () { tip(pdCopy('p9.auth.done', { name: name })); }
+  });
+</script>
+```
+
+**反例**（改了存不住，弹窗也不会变）：
+
+```js
+text: '确认授权「' + name + '」引用商品中台全部商品？'
+```
+
+**编辑入口**：左栏「🔤 文案」→ 浮层列出全部锚点，双击条目改字，变量以 chip 提示；改动随「保存到原件 / 另存为」写进 HTML。浮层是运行时产物，不落盘。
+
+**容错**：`pdCopy` 缺 key 或漏传变量时不静默清空，而是原样保留 `{name}` 并在控制台告警，评审时能立刻看出哪条没接上。
 
 ## 左侧导航编辑
 
@@ -380,7 +429,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 1. `PRD.md` 已确认，或用户已明确授权直接绘制。
 2. 复制骨架到 `{out}/index.html`，首站为默认激活的「需求说明-PRD」，随后为各原型站。
 3. 给 PRD 的流程节点补 `click` 跳站，更新 PRD.md 后同步全文到 `#pd-prd-source`，转义脚本闭合标签。
-4. 用 shared.css 组件和真实示例数据绘制原型。逐项检查控件和文案的必要性，再把业务规则和交互细节写进同页 `.prd-panel`。
+4. 用 shared.css 组件和真实示例数据绘制原型。逐项检查控件和文案的必要性，再把业务规则和交互细节写进同页 `.prd-panel`。弹窗 / 提示 / 拼接文案写进 `#pd-copy`（排在业务脚本之前），脚本用 `pdCopy(key, vars)` 读取。
 5. **有原图或改既有页面**：先列改动清单（新增/修改/删除逐项编号，一个元素一条），再逐个元素挂 `data-change` + `data-change-kind`，功能概览写「改动 N · 新增/修改/删除 {元素}」条目。复刻无改动标 `data-orig-mode="copy"`，无原图的改版站标 `data-revise`。
 6. 导览从 PRD 出发，按业务顺序逐图。
 7. 有原图时将截图放进 `screenshots/` 并添加 shot 标记块。

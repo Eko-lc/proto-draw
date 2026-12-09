@@ -31,6 +31,8 @@
  *   W2  原型站缺直接使用的 .macos-window（提示是否忘了画原型）
  *   W3  mermaid 源码疑似含 classDef/style 写死颜色（换肤不跟随，仅提示）
  *   W4  左栏收缩按钮（data-pd-tree-collapse/expand 两钮）缺失或重复（仅提示）
+ *   W5  内联脚本里硬编码了用户可见文案（弹窗 / 提示 / 拼接句）——双击改不到、保存不更新，
+ *       应写进 #pd-copy 并用 pdCopy(key, vars) 读取（仅提示）
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -438,6 +440,50 @@ for (const [attr, label] of SIDE_BTNS) {
   const n = (html.match(new RegExp(attr + '(?=[\\s=>])', 'g')) || []).length;
   if (n === 0) warn(`缺 [${attr}]（${label}）按钮——侧栏收缩功能不完整，骨架见 page-skeleton.md`);
   else if (n > 1) warn(`[${attr}] 出现 ${n} 次——应恰好 1 个`);
+}
+
+/* ---------- W5 动态文案硬编码 ---------- */
+console.log('▸ 动态文案');
+/* 注入块里的运行时与第三方库自带大量中文，先整块剔掉，只看作者写的脚本 */
+const authorHtml = html.replace(
+  /<!--\s*@proto-draw:[\w-]+:start[^>]*-->[\s\S]*?<!--\s*@proto-draw:[\w-]+:end\s*-->/g,
+  '',
+);
+const authorScripts = Array.from(authorHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g))
+  .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs)
+    && !/type\s*=\s*["'](?:application\/json|text\/plain)["']/.test(attrs)
+    && !/pd-flow-source/.test(attrs));
+
+const HARD_COPY_RES = [
+  /\b(?:text|title|desc|message|content|tip|toast|label)\s*:\s*(['"])([^'"]*[\u4e00-\u9fa5][^'"]*)\1/g,
+  /\b(?:confirm|alert|tip|toast|notify)\s*\(\s*(['"])([^'"]*[\u4e00-\u9fa5][^'"]*)\1/g,
+];
+const hardCopyHits = [];
+for (const [, , body] of authorScripts) {
+  for (const line of body.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || /^(\/\/|\/\*|\*)/.test(trimmed)) continue;
+    /* 先抹掉已走锚点的调用，避免同一行有 pdCopy 就整行放过 */
+    const scanned = trimmed.replace(/pdCopy\([^)]*\)/g, '');
+    for (const re of HARD_COPY_RES) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(scanned)) !== null) {
+        /* 过短的串多是状态值（'通过' / '完成'），不当作文案 */
+        if (m[2].length >= 4) hardCopyHits.push(m[2]);
+      }
+    }
+  }
+}
+if (hardCopyHits.length) {
+  const sample = hardCopyHits[0].length > 18 ? `${hardCopyHits[0].slice(0, 18)}…` : hardCopyHits[0];
+  warn(`内联脚本里有 ${hardCopyHits.length} 处用户可见文案硬编码（如「${sample}」）——双击改不到、保存也不更新；写进 #pd-copy，脚本改用 pdCopy(key, vars) 读取`);
+}
+/* key 重复会让 pdCopy 静默取到第一条，文案张冠李戴 */
+const copyKeyList = Array.from(authorHtml.matchAll(/data-copy="([^"]+)"/g), ([, k]) => k);
+const dupCopyKeys = [...new Set(copyKeyList.filter((k, i) => copyKeyList.indexOf(k) !== i))];
+if (dupCopyKeys.length) {
+  warn(`#pd-copy 里 data-copy key 重复：${dupCopyKeys.join(' / ')}——pdCopy 只取第一条，改名保证全局唯一`);
 }
 
 /* ---------- E14 双保存入口 ---------- */
