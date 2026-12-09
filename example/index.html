@@ -1699,6 +1699,72 @@ body.pd-webtool-on .pd-proto-body .pd-edit-hover:hover { outline: none; }
 }
 .pd-orig-close:hover { color: var(--destructive); }
 
+/* ══════════ 文案锚点浮层（#pd-copy 的编辑入口） ══════════ */
+/* 动态文案的唯一来源在 #pd-copy；浮层只做镜像，编辑回写锚点文本，序列化自然保留 */
+.pd-copy-mask {
+  position: fixed; inset: 0; z-index: 105;
+  background: color-mix(in oklch, var(--foreground) 45%, transparent);
+  backdrop-filter: blur(3px);
+  display: none; align-items: center; justify-content: center; padding: 40px;
+}
+.pd-copy-mask.show { display: flex; }
+.pd-copy-panel {
+  width: min(720px, 92vw); max-height: min(720px, 82vh);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--background); border: 1px solid var(--border-2);
+  border-radius: var(--radius-card);
+  box-shadow: 0 24px 64px color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+.pd-copy-head {
+  flex: none; display: flex; align-items: baseline; gap: 10px;
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+}
+.pd-copy-title { font-size: 14px; font-weight: 700; }
+.pd-copy-sub { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-3); }
+.pd-copy-close {
+  flex: none; width: 24px; height: 24px; border: none; padding: 0; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-3); font-size: 13px;
+  border-radius: var(--radius-chip); cursor: pointer;
+}
+.pd-copy-close:hover { background: var(--muted); color: var(--foreground); }
+.pd-copy-list { flex: 1; overflow: auto; padding: 10px 14px 14px; }
+.pd-copy-item {
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 2px 12px;
+  padding: 10px; border-radius: var(--radius-chip);
+}
+.pd-copy-item + .pd-copy-item { border-top: 1px solid var(--border); }
+.pd-copy-item:hover { background: var(--muted); }
+.pd-copy-key {
+  align-self: start; padding-top: 2px; word-break: break-all;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3);
+}
+.pd-copy-text {
+  font-size: 12.5px; line-height: 1.65; color: var(--foreground);
+  cursor: text; border-radius: 4px; padding: 1px 2px;
+}
+.pd-copy-text:hover { background: color-mix(in oklch, var(--primary) 7%, transparent); }
+.pd-copy-text[contenteditable] {
+  background: var(--background); outline: 1px dashed var(--primary); outline-offset: 1px;
+}
+.pd-copy-vars {
+  grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px;
+  font-size: 10px; color: var(--text-3);
+}
+.pd-copy-vars span {
+  font-family: var(--font-mono); padding: 1px 6px; border-radius: var(--radius-chip);
+  background: var(--primary-light); color: var(--primary);
+}
+.pd-copy-empty {
+  padding: 32px 18px; text-align: center; color: var(--text-3);
+  font-size: 11.5px; line-height: 1.8;
+}
+.pd-copy-foot {
+  flex: none; padding: 9px 18px; border-top: 1px solid var(--border);
+  background: var(--muted); font-size: 10.5px; color: var(--text-3);
+}
+.pd-copy-foot code { font-family: var(--font-mono); color: var(--text-2); }
+
 /* ══════════ 原型图内流转（data-goto，分叉流转的页内路径） ══════════ */
 /* 原型常态只显示产品控件，流转模式才生成徽标和提示框。 */
 .pd-proto-body .macos-window [data-goto], .pd-proto-body .mobile-frame [data-goto] { cursor: pointer; position: relative; }
@@ -1733,18 +1799,39 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
   color: var(--primary-foreground); font-weight: 600;
 }
 
-/* ══════════ 原型 ↔ 功能概览 联动 + 修改点红框（评审脚手架） ══════════ */
-/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移 */
+/* ══════════ 原型 ↔ 功能概览 联动 + 改动标注（评审脚手架） ══════════ */
+/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移。
+ * 改动标注三态靠形状区分，不依赖颜色：
+ *   add → 实线框 + 红底圆角方徽章「+N」；mod → 虚线框 + 红底圆徽章「N」；del → 点线框 + 白底红字徽章「−N」 */
 :root { --shot-mark: oklch(0.58 0.22 27); }
-/* 修改点标记：原型元素挂 data-change=<N 纯编号>，联动高亮时显示红虚线框和编号。
+/* 改动点标记：原型元素挂 data-change=<N 纯编号> + data-change-kind=<add|mod|del>（省略=mod）。
+ * 默认由运行时给 body 挂 pd-changes-on → 打开产物即常驻显示；「✎ 改动」按钮可临时收起。
  * 徽章走伪元素（不进 DOM，序列化零残留）；挂点元素须保证 position 非 static（生成规范控制）。 */
 .pd-proto-body .macos-window [data-change].is-highlight,
-.pd-proto-body .mobile-frame [data-change].is-highlight {
+.pd-proto-body .mobile-frame [data-change].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change] {
   outline: 2px dashed var(--shot-mark);
   outline-offset: 3px;
 }
+/* 新增：实线框更醒目（本次新长出来的东西） */
+.pd-proto-body .macos-window [data-change][data-change-kind="add"].is-highlight,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="add"].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="add"],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="add"] {
+  outline-style: solid;
+}
+/* 删除：点线框 + 灰化提示「这里的东西被拿掉了」 */
+.pd-proto-body .macos-window [data-change][data-change-kind="del"].is-highlight,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="del"].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="del"],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="del"] {
+  outline-style: dotted;
+}
 .pd-proto-body .macos-window [data-change].is-highlight::before,
-.pd-proto-body .mobile-frame [data-change].is-highlight::before {
+.pd-proto-body .mobile-frame [data-change].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change]::before {
   content: attr(data-change);
   position: absolute; top: -20px; left: -11px;
   min-width: 22px; height: 22px; padding: 0 4px;
@@ -1754,6 +1841,34 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 1px 4px color-mix(in oklch, var(--shot-mark) 45%, transparent);
   z-index: 7; pointer-events: none; white-space: nowrap;
+}
+/* 常驻模式：元素自身可能是 overflow 容器（侧栏/表格/滚动区），outline 与上方徽章会被裁掉，
+ * 因此改「内描边 + 徽章落在元素内左上」——牺牲一点内容边缘，换扫图时框一定看得见 */
+body.pd-changes-on .pd-proto-body .macos-window [data-change],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change] {
+  box-shadow: inset 0 0 0 2px var(--shot-mark);
+}
+body.pd-changes-on .pd-proto-body .macos-window [data-change]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change]::before {
+  top: -6px; left: -6px;
+}
+/* 新增徽章：+N，方一点，和「修改」的圆徽章一眼分开 */
+.pd-proto-body .macos-window [data-change][data-change-kind="add"].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="add"].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="add"]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="add"]::before {
+  content: "+" attr(data-change);
+  border-radius: 6px;
+}
+/* 删除徽章：−N，白底红字红描边（空心＝消失） */
+.pd-proto-body .macos-window [data-change][data-change-kind="del"].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="del"].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="del"]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="del"]::before {
+  content: "−" attr(data-change);
+  background: var(--background);
+  color: var(--shot-mark);
+  box-shadow: inset 0 0 0 1.5px var(--shot-mark);
 }
 /* 通用组件标记：原型元素挂 data-comp="<key>"，hover 与右侧说明条目双向高亮 */
 .pd-proto-body .macos-window [data-comp], .pd-proto-body .mobile-frame [data-comp] { cursor: default; }
@@ -7682,6 +7797,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
  *   3. 原型窗口：沿用 proto-gen 自然尺寸，不包自定义画布或缩放层
  *   4. 文本编辑：左栏、data-edit 显式标记与原型内文本叶子均支持双击编辑
  *      input/select/textarea 直接输入，value 同步属性（序列化可保留）
+ *      动态文案（弹窗/提示/拼接句）走 #pd-copy 锚点，脚本经 pdCopy() 读取
  *   5. mermaid 图卡：渲染 / 页内编辑 / 实时预览 / 写回源码块 / 节点点击跳站点
  *   6. 原图浮层：section 标题行「原图」按钮 → 浮层展开截图
  *   7. PRD 站：markdown 源码内嵌 → 渲染视图 / 源码编辑双模式 → 导出 PRD.md
@@ -8309,7 +8425,144 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     if (el.value) el.setAttribute('value', el.value); else el.removeAttribute('value');
   }
 
-  /* 4c. 原型框内原生滚动：只让内容区滚动，标题栏 / 状态栏 / tabbar 固定。 */
+  /* 4c. 文案锚点：用户可见的动态文案（弹窗 / 提示 / 脚本拼接句）统一写进 #pd-copy，
+   * 脚本经 pdCopy(key, vars) 读取。锚点是 DOM 文本叶子，双击编辑与序列化天然保留——
+   * 从根上避免「页面文字改了、JS 里那份没改」的双副本漂移。 */
+  var copyPanel = null;
+
+  function copyRoot() { return document.getElementById('pd-copy'); }
+
+  function copyDef(key) {
+    var root = copyRoot();
+    if (!root || !key) return null;
+    var defs = $all('[data-copy]', root);
+    for (var i = 0; i < defs.length; i++) {
+      if (defs[i].getAttribute('data-copy') === key) return defs[i];
+    }
+    return null;
+  }
+
+  function copyKeys(text) {
+    var out = [];
+    String(text || '').replace(/\{(\w+)\}/g, function (m, name) {
+      if (out.indexOf(name) === -1) out.push(name);
+      return m;
+    });
+    return out;
+  }
+
+  /* 取文案并插值：缺 key / 缺变量都保留原样并告警，评审时立刻能看到哪条没接上 */
+  function pdCopy(key, vars) {
+    var def = copyDef(key);
+    if (!def) {
+      console.warn('[proto-draw] 缺少文案锚点：' + key + '（应写在 #pd-copy > [data-copy]）');
+      return key;
+    }
+    return def.textContent.replace(/\{(\w+)\}/g, function (m, name) {
+      if (!vars || vars[name] == null) {
+        console.warn('[proto-draw] 文案 ' + key + ' 缺少变量 {' + name + '}');
+        return m;
+      }
+      return String(vars[name]);
+    });
+  }
+
+  function buildCopyPanel() {
+    var mask = document.createElement('div');
+    mask.className = 'pd-copy-mask';
+    mask.innerHTML =
+      '<div class="pd-copy-panel" role="dialog" aria-modal="true" aria-label="文案锚点">' +
+        '<div class="pd-copy-head">' +
+          '<span class="pd-copy-title">文案</span>' +
+          '<span class="pd-copy-sub">双击条目改字 · 花括号里的变量由脚本传入，别删</span>' +
+          '<button class="pd-copy-close" aria-label="关闭">✕</button>' +
+        '</div>' +
+        '<div class="pd-copy-list"></div>' +
+        '<div class="pd-copy-foot">改完用「保存到原件」写进 HTML · 脚本调用 <code>pdCopy(key, vars)</code></div>' +
+      '</div>';
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask || e.target.closest('.pd-copy-close')) closeCopyPanel();
+    });
+    document.body.appendChild(mask);
+    return mask;
+  }
+
+  function renderCopyList() {
+    if (!copyPanel) return;
+    var list = $('.pd-copy-list', copyPanel);
+    if (!list) return;
+    var root = copyRoot();
+    var defs = root ? $all('[data-copy]', root) : [];
+    list.innerHTML = '';
+    if (!defs.length) {
+      var empty = document.createElement('div');
+      empty.className = 'pd-copy-empty';
+      empty.textContent = '还没有文案锚点。弹窗、提示、由脚本拼接的句子都写进 #pd-copy，脚本改用 pdCopy(key, vars) 读取。';
+      list.appendChild(empty);
+      return;
+    }
+    defs.forEach(function (def) {
+      var item = document.createElement('div');
+      item.className = 'pd-copy-item';
+
+      var code = document.createElement('code');
+      code.className = 'pd-copy-key';
+      code.textContent = def.getAttribute('data-copy') || '';
+
+      var text = document.createElement('div');
+      text.className = 'pd-copy-text';
+      text.textContent = def.textContent;
+
+      var vars = copyKeys(def.textContent);
+      var chips = document.createElement('div');
+      chips.className = 'pd-copy-vars';
+      if (vars.length) {
+        vars.forEach(function (name) {
+          var chip = document.createElement('span');
+          chip.textContent = '{' + name + '}';
+          chips.appendChild(chip);
+        });
+      } else {
+        chips.textContent = '整句固定，无变量';
+      }
+
+      item.appendChild(code);
+      item.appendChild(text);
+      item.appendChild(chips);
+      list.appendChild(item);
+
+      makeEditable(text, false, function (value) {
+        var next = value.replace(/\s+/g, ' ').trim();
+        if (!next) { text.textContent = def.textContent; return; }
+        if (next === def.textContent) return;
+        def.textContent = next;
+        setDirty(true);
+        setTimeout(renderCopyList, 0);
+      });
+    });
+  }
+
+  /* 入口不走左栏按钮（评审界面要干净）：⌘/Ctrl+Shift+L 或 protoDraw.openCopy() */
+  function openCopyPanel() {
+    if (!copyPanel) copyPanel = buildCopyPanel();
+    renderCopyList();
+    copyPanel.classList.add('show');
+    if (tour.active) endTour();
+  }
+
+  function closeCopyPanel() {
+    if (!copyPanel || !copyPanel.classList.contains('show')) return;
+    var editing = $('.pd-copy-mask [contenteditable]');
+    if (editing) editing.blur();
+    copyPanel.classList.remove('show');
+  }
+
+  function toggleCopyPanel() {
+    if (copyPanel && copyPanel.classList.contains('show')) closeCopyPanel();
+    else openCopyPanel();
+  }
+
+  /* 4d. 原型框内原生滚动：只让内容区滚动，标题栏 / 状态栏 / tabbar 固定。 */
   function setupPrototypeScrolling() {
     $all('.pd-proto-body').forEach(function (proto) {
       $all('.app-main, .app-sidebar, .sidebar-apps, .mobile-content, .mobile-sheet__body', proto).forEach(function (scroller) {
@@ -8350,6 +8603,12 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
       if (webToolOn()) closeWebTool(); else openWebTool();
       return;
     }
+    /* 文案锚点浮层：入口不进左栏（评审界面保持干净），只用快捷键与 protoDraw.openCopy() */
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'l' || e.key === 'L')) {
+      e.preventDefault();
+      toggleCopyPanel();
+      return;
+    }
     if (webToolOn()) {
       if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
         var tag = e.target && e.target.tagName;
@@ -8375,6 +8634,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
       if (gmask) { graphZoom.close && graphZoom.close(); return; }
       var mask = $('.pd-orig-mask.show');
       if (mask) { mask.classList.remove('show'); return; }
+      if (copyPanel && copyPanel.classList.contains('show')) { closeCopyPanel(); return; }
       if (tour.active) endTour();
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -8650,6 +8910,37 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
         comp.addEventListener('mouseleave', function (e) {
           e.stopPropagation();
           bullets.forEach(function (b) { b.classList.remove('is-highlight'); });
+        });
+      });
+    });
+  }
+
+  /* ════════════════ 6c. 改动标注默认常驻（✎ 改动） ════════════════ */
+  /* 打开产物即显示全部改动标注——评审不用点任何按钮就能看到哪里新增/修改/删除。
+   * 标题行「✎ 改动」按钮改为「临时收起 / 恢复」：body 挂 pd-changes-on 控制常驻，
+   * 收起后仍可在悬停说明条目时临时定位（三态徽章见 app-layout.css）。
+   * 状态跨站同步；无改动标记的站隐藏按钮（不留死开关）。 */
+  function setupChangeMarks() {
+    var btns = $all('[data-pd-changes]');
+    if (!btns.length) return;
+    if (!$('[data-change]')) { /* 全新需求：没有标注可显示 */
+      btns.forEach(function (btn) { btn.hidden = true; });
+      return;
+    }
+    /* 默认显示：页面打开即常驻，按钮点亮；点击一次收起，再点恢复 */
+    document.body.classList.add('pd-changes-on');
+    btns.forEach(function (btn) {
+      var body = btn.closest('.pd-proto-body');
+      var hasMarks = body ? !!$('[data-change]', body) : false;
+      if (!hasMarks) { btn.hidden = true; return; }
+      btn.classList.add('on');
+      btn.setAttribute('aria-pressed', 'true');
+      btn.addEventListener('click', function () {
+        var on = document.body.classList.toggle('pd-changes-on');
+        btns.forEach(function (b) {
+          if (b.hidden) return;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
         });
       });
     });
@@ -9060,6 +9351,8 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     /* 浮层 / 导览卡 / contenteditable 残留 / 流转模式 / 联动高亮 */
     $all('.pd-orig-mask', clone).forEach(function (m) { m.classList.remove('show'); });
     $all('.pd-tour', clone).forEach(function (t) { t.classList.remove('show'); });
+    /* 文案浮层是运行时产物，锚点本体（#pd-copy）留在文件里 */
+    $all('.pd-copy-mask', clone).forEach(function (m) { m.remove(); });
     $all('[contenteditable]', clone).forEach(function (el) { el.removeAttribute('contenteditable'); });
     $all('.is-highlight', clone).forEach(function (el) { el.classList.remove('is-highlight'); });
     $all('.pd-scroll-region', clone).forEach(function (el) {
@@ -9072,7 +9365,12 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     $all('.pd-side-toggle', clone).forEach(function (b) { b.innerHTML = ''; });
     var cloneBody = $('body', clone) || clone;
     cloneBody.classList.remove('pd-flows-on');
+    cloneBody.classList.remove('pd-changes-on');
     $all('[data-pd-flows]', clone).forEach(function (b) {
+      b.classList.remove('on');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    $all('[data-pd-changes]', clone).forEach(function (b) {
       b.classList.remove('on');
       b.setAttribute('aria-pressed', 'false');
     });
@@ -9329,7 +9627,11 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     var frame = activeProtoFrame();
     if (!frame) { flash('先切到原型站，再打开网页工具'); return; }
     if (!window.customElements || !customElements.get('pd-webtool')) {
-      flash('网页工具资源未注入：请重跑 inject-assets.mjs');
+      /* 分开提示：缺标记 vs 有标记但引擎没载入（后者多半是块空或 vendor 异常） */
+      var hasWebtoolMark = !!(document.head && document.head.innerHTML.indexOf('@proto-draw:' + 'webtool') !== -1);
+      flash(hasWebtoolMark
+        ? '网页工具引擎未载入：webtool 块为空或脚本异常，重跑 inject-assets.mjs（会自动补全并回填）'
+        : '网页工具未启用：HTML 缺 webtool 标记块，重跑 inject-assets.mjs 会自动补全后回填');
       return;
     }
     var site = frame.closest('.pd-site');
@@ -9582,6 +9884,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     setupPrototypeScrolling();
     setupFlowGoto();
     setupDocLink();
+    setupChangeMarks();
     setupSidePanels();
     setupGraphZoomShell();
     setupOrigShots();
@@ -9607,6 +9910,8 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
       save: saveOriginalFile,
       saveOriginal: saveOriginalFile,
       saveAs: saveAsFile,
+      copy: pdCopy,
+      openCopy: openCopyPanel,
       setActiveSite: setActiveSite,
       renderPrd: renderPrdView,
       renderMd: renderMd,
@@ -9748,6 +10053,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
       </div>
       <div class="pd-proto-actions">
         <button class="pd-orig-btn" data-pd-orig-btn hidden>📷 原图</button>
+        <button class="pd-zbtn" data-pd-changes title="常驻显示本站新增/修改/删除标记（＋新增 · N 修改 · −删除）">✎ 改动</button>
         <button class="pd-zbtn" data-pd-flows title="点亮全部流转指向（↗徽标=可点击跳转目标站）">⇄ 流转</button>
       </div>
     </div>
@@ -9794,7 +10100,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
                                             </div>
                                             <input class="form-input form-input--sm input-mono" style="width:180px" value="2026-11-05 ~ 2026-11-12">
                                           </div>
-                                          <button class="btn btn-primary btn-sm" data-goto="p2" data-goto-label="打开新建请货单弹窗（请货单-02）">＋ 新建请货单</button>
+                                          <button class="btn btn-primary btn-sm" data-goto="p2" data-goto-label="打开新建请货单弹窗（请货单-02）" data-change="4" data-change-kind="add">＋ 新建请货单</button>
                                         </div>
                                       </div>
                   
@@ -9852,7 +10158,8 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
                                 <div class="pd-doc-section" data-edit="multi">
                                           <div class="pd-doc-cap">🟣 功能说明 <span class="req">必要</span><span class="pd-edit-mark">双击编辑</span></div>
                                           <ul>
-                                            <li data-target="change-1"><b>改动 1 · 工具条</b>：现状顶部仅有积分与头像，无操作入口；本次新增「＋ 新建请货单」主按钮 + 状态筛选 + 日期区间</li>
+                                            <li data-target="change-1"><b>改动 1 · 筛选工具条</b>：现状顶部仅有积分与头像，无操作入口；本次改为「状态筛选 + 日期区间」工具条（主按钮见改动 4）</li>
+                                            <li data-target="change-4"><b>改动 4 · 新建按钮</b>：本次新增「＋ 新建请货单」主按钮，置于筛选条右侧</li>
                                             <li data-target="change-2"><b>改动 2 · 单据表格</b>：现状主区为动态信息流，无结构化单据；本次改为单据表格（状态徽标 + 行操作 查看/撤回）</li>
                                             <li data-target="change-3"><b>改动 3 · 门店作业导航</b>：现状侧边栏为通用菜单；本次改为门店作业导航，「请货单」显示当前选中状态</li>
                                           </ul>
@@ -9900,6 +10207,8 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
         <span data-edit>新建请货单 · 弹窗叠加态</span>
       </div>
       <div class="pd-proto-actions">
+        
+        <button class="pd-zbtn" data-pd-changes title="常驻显示本站新增/修改/删除标记（＋新增 · N 修改 · −删除）">✎ 改动</button>
         
         <button class="pd-zbtn" data-pd-flows title="点亮全部流转指向（↗徽标=可点击跳转目标站）">⇄ 流转</button>
       </div>
@@ -10086,6 +10395,8 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
       </div>
       <div class="pd-proto-actions">
         
+        <button class="pd-zbtn" data-pd-changes title="常驻显示本站新增/修改/删除标记（＋新增 · N 修改 · −删除）">✎ 改动</button>
+        
         <button class="pd-zbtn" data-pd-flows title="点亮全部流转指向（↗徽标=可点击跳转目标站）">⇄ 流转</button>
       </div>
     </div>
@@ -10219,6 +10530,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
                 <span data-edit>移动端请货列表 · 杭州西湖店</span>
               </div>
               <div class="pd-proto-actions">
+                <button class="pd-zbtn" data-pd-changes title="常驻显示本站新增/修改/删除标记（＋新增 · N 修改 · −删除）">✎ 改动</button>
                 <button class="pd-zbtn" data-pd-flows title="点亮全部流转指向（↗徽标=可点击跳转目标站）">⇄ 流转</button>
               </div>
             </div>

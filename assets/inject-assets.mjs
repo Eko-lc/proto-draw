@@ -31,6 +31,11 @@
  *
  * 行为：只替换标记之间的内容；幂等；mermaid 库优先取本 skill 的 vendor/
  * （随包分发），不存在时从 unpkg 下载缓存。
+ *
+ * 自愈：判定为 proto-draw 产物（含任一标记 / pd-stage 外壳 / webtool 按钮 /
+ * pd-prd-source）时，缺失的六个标记块会按固定顺序自动补全后再注入，并对
+ * 注入结果做完整性断言（六块必须全部回填，webtool 块内必须有 pd-webtool
+ * 引擎定义）——避免漏写 webtool 标记导致「网页工具」静默不可用。
  */
 
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
@@ -122,6 +127,62 @@ function injectShots(htmlPath, html) {
   return { html, count: replacements.length, broken };
 }
 
+/* 判定是否为 proto-draw 产物：含任一注入标记，或带页面外壳特征 */
+const ARTIFACT_MARK = '@proto-draw:';
+const ARTIFACT_RE = /class="pd-stage"|data-pd-webtool-btn|id="pd-prd-source"/;
+
+function isProtoDrawArtifact(html) {
+  return html.includes(ARTIFACT_MARK) || ARTIFACT_RE.test(html);
+}
+
+/* 缺失标记块自动补全：按 theme→shared→layout→mermaid→webtool→draw 固定顺序，
+   逐个插到「顺序中下一个已存在块」之前；没有后继块时插到 </head> 之前。
+   从后往前处理，保证补全后的相对顺序与 BLOCKS 一致。 */
+function ensureBlockMarkers(html) {
+  const added = [];
+  for (let i = BLOCKS.length - 1; i >= 0; i--) {
+    const name = BLOCKS[i].name;
+    const startMarker = `<!-- @proto-draw:${name}:start -->`;
+    const endMarker = `<!-- @proto-draw:${name}:end -->`;
+    if (html.includes(startMarker)) continue;
+    if (html.includes(endMarker)) {
+      return { html, added, error: `发现孤立的 ${endMarker}（缺 start），先手工修复再注入` };
+    }
+
+    let anchor = -1;
+    for (let j = i + 1; j < BLOCKS.length; j++) {
+      const idx = html.indexOf(`<!-- @proto-draw:${BLOCKS[j].name}:start -->`);
+      if (idx !== -1) { anchor = idx; break; }
+    }
+    if (anchor === -1) {
+      /* 无后继块时优先落在页面自有 <style>/<link> 之前：骨架约定「注入块 → 自有样式」，
+         排到自有样式之后会让 shared/layout 反过来覆盖页面定制。下界取最后一块的 end，避免插到已有块前面。 */
+      const existingEnds = BLOCKS
+        .map((b) => {
+          const s = html.indexOf(`<!-- @proto-draw:${b.name}:start -->`);
+          if (s === -1) return -1;
+          return html.indexOf(`<!-- @proto-draw:${b.name}:end -->`, s);
+        })
+        .filter((n) => n !== -1);
+      const from = existingEnds.length ? Math.max(...existingEnds) : 0;
+      const rel = html.slice(from).search(/<style\b|<link\b[^>]*rel=["']?stylesheet/i);
+      if (rel !== -1) anchor = from + rel;
+    }
+    if (anchor === -1) {
+      const headEnd = html.search(/<\/head\s*>/i);
+      if (headEnd !== -1) anchor = headEnd;
+      else {
+        const bodyStart = html.search(/<body\b/i);
+        if (bodyStart !== -1) anchor = bodyStart;
+        else return { html, added, error: '找不到 </head> 或 <body>，无法补全缺失的标记块' };
+      }
+    }
+    html = html.slice(0, anchor) + `${startMarker}\n${endMarker}\n` + html.slice(anchor);
+    added.unshift(name);
+  }
+  return { html, added, error: null };
+}
+
 function collectHtmlFiles(inputPaths) {
   const htmlFiles = [];
   const walk = (currentPath) => {
@@ -143,6 +204,21 @@ function injectOneFile(htmlPath) {
   let html = readFileSync(htmlPath, 'utf8');
   const refreshedBlocks = [];
   let hasBrokenBlock = false;
+
+  /* 自愈：proto-draw 产物漏写标记块时先补全，避免该块被静默跳过（webtool 漏写会让「网页工具」不可用） */
+  const isArtifact = isProtoDrawArtifact(html);
+  let addedBlocks = [];
+  if (isArtifact) {
+    const fixed = ensureBlockMarkers(html);
+    if (fixed.error) {
+      console.error(`✗ ${htmlPath}: ${fixed.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    html = fixed.html;
+    addedBlocks = fixed.added;
+    if (addedBlocks.length) console.log(`· ${htmlPath}: 补全缺失标记 [${addedBlocks.join(', ')}]`);
+  }
 
   for (const block of BLOCKS) {
     const startMarker = `<!-- @proto-draw:${block.name}:start -->`;
@@ -215,11 +291,36 @@ function injectOneFile(htmlPath) {
     }
   }
 
+  /* 完整性断言：产物必须六块齐全并全部回填，缺一块都算失败（webtool 缺失＝网页工具不可用） */
+  if (isArtifact) {
+    const notRefreshed = BLOCKS.filter((b) => !refreshedBlocks.includes(b.name)).map((b) => b.name);
+    if (notRefreshed.length) {
+      console.error(`✗ ${htmlPath}: 标记块未完成注入 [${notRefreshed.join(', ')}]，检查标记是否成对且未重复`);
+      process.exitCode = 1;
+      hasBrokenBlock = true;
+    }
+  }
+
+  /* webtool 引擎自检：块内必须真的含有自定义元素定义，防止 vendor 损坏后运行时才暴露 */
+  if (refreshedBlocks.includes('webtool')) {
+    const ws = html.indexOf('<!-- @proto-draw:webtool:start -->');
+    const we = html.indexOf('<!-- @proto-draw:webtool:end -->', ws);
+    if (ws === -1 || we === -1 || !/define\(\s*["']pd-webtool["']/.test(html.slice(ws, we))) {
+      console.error(`✗ ${htmlPath}: webtool 块内没有 pd-webtool 引擎定义——vendor/proto-webtool.min.js 可能损坏，重装 skill 资产`);
+      process.exitCode = 1;
+      hasBrokenBlock = true;
+    }
+  }
+
   if (refreshedBlocks.length > 0 && !hasBrokenBlock) {
     writeFileSync(htmlPath, html);
     const size = statSync(htmlPath).size;
     const sizeNote = refreshedBlocks.includes('mermaid') ? `（${(size / 1048576).toFixed(1)}MB）` : '';
-    console.log(`✓ ${htmlPath} — 已刷新 [${refreshedBlocks.join(', ')}]${sizeNote}`);
+    const fixNote = addedBlocks.length ? `，补全标记 [${addedBlocks.join(', ')}]` : '';
+    console.log(`✓ ${htmlPath} — 已刷新 [${refreshedBlocks.join(', ')}]${sizeNote}${fixNote}`);
+    if (addedBlocks.length) {
+      console.warn(`  ⚠ 该 HTML 漏写了标记块（已自动补全）——下次严格复制 references/page-skeleton.md 的六对标记，避免样式/工具缺块`);
+    }
   } else if (refreshedBlocks.length === 0 && !hasBrokenBlock) {
     console.log(`- ${htmlPath} — 无 @proto-draw 标记，跳过`);
   }

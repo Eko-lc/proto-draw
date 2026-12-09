@@ -496,6 +496,72 @@ body.pd-webtool-on .pd-proto-body .pd-edit-hover:hover { outline: none; }
 }
 .pd-orig-close:hover { color: var(--destructive); }
 
+/* ══════════ 文案锚点浮层（#pd-copy 的编辑入口） ══════════ */
+/* 动态文案的唯一来源在 #pd-copy；浮层只做镜像，编辑回写锚点文本，序列化自然保留 */
+.pd-copy-mask {
+  position: fixed; inset: 0; z-index: 105;
+  background: color-mix(in oklch, var(--foreground) 45%, transparent);
+  backdrop-filter: blur(3px);
+  display: none; align-items: center; justify-content: center; padding: 40px;
+}
+.pd-copy-mask.show { display: flex; }
+.pd-copy-panel {
+  width: min(720px, 92vw); max-height: min(720px, 82vh);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--background); border: 1px solid var(--border-2);
+  border-radius: var(--radius-card);
+  box-shadow: 0 24px 64px color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+.pd-copy-head {
+  flex: none; display: flex; align-items: baseline; gap: 10px;
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+}
+.pd-copy-title { font-size: 14px; font-weight: 700; }
+.pd-copy-sub { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-3); }
+.pd-copy-close {
+  flex: none; width: 24px; height: 24px; border: none; padding: 0; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-3); font-size: 13px;
+  border-radius: var(--radius-chip); cursor: pointer;
+}
+.pd-copy-close:hover { background: var(--muted); color: var(--foreground); }
+.pd-copy-list { flex: 1; overflow: auto; padding: 10px 14px 14px; }
+.pd-copy-item {
+  display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 2px 12px;
+  padding: 10px; border-radius: var(--radius-chip);
+}
+.pd-copy-item + .pd-copy-item { border-top: 1px solid var(--border); }
+.pd-copy-item:hover { background: var(--muted); }
+.pd-copy-key {
+  align-self: start; padding-top: 2px; word-break: break-all;
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-3);
+}
+.pd-copy-text {
+  font-size: 12.5px; line-height: 1.65; color: var(--foreground);
+  cursor: text; border-radius: 4px; padding: 1px 2px;
+}
+.pd-copy-text:hover { background: color-mix(in oklch, var(--primary) 7%, transparent); }
+.pd-copy-text[contenteditable] {
+  background: var(--background); outline: 1px dashed var(--primary); outline-offset: 1px;
+}
+.pd-copy-vars {
+  grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px;
+  font-size: 10px; color: var(--text-3);
+}
+.pd-copy-vars span {
+  font-family: var(--font-mono); padding: 1px 6px; border-radius: var(--radius-chip);
+  background: var(--primary-light); color: var(--primary);
+}
+.pd-copy-empty {
+  padding: 32px 18px; text-align: center; color: var(--text-3);
+  font-size: 11.5px; line-height: 1.8;
+}
+.pd-copy-foot {
+  flex: none; padding: 9px 18px; border-top: 1px solid var(--border);
+  background: var(--muted); font-size: 10.5px; color: var(--text-3);
+}
+.pd-copy-foot code { font-family: var(--font-mono); color: var(--text-2); }
+
 /* ══════════ 原型图内流转（data-goto，分叉流转的页内路径） ══════════ */
 /* 原型常态只显示产品控件，流转模式才生成徽标和提示框。 */
 .pd-proto-body .macos-window [data-goto], .pd-proto-body .mobile-frame [data-goto] { cursor: pointer; position: relative; }
@@ -530,18 +596,39 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
   color: var(--primary-foreground); font-weight: 600;
 }
 
-/* ══════════ 原型 ↔ 功能概览 联动 + 修改点红框（评审脚手架） ══════════ */
-/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移 */
+/* ══════════ 原型 ↔ 功能概览 联动 + 改动标注（评审脚手架） ══════════ */
+/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移。
+ * 改动标注三态靠形状区分，不依赖颜色：
+ *   add → 实线框 + 红底圆角方徽章「+N」；mod → 虚线框 + 红底圆徽章「N」；del → 点线框 + 白底红字徽章「−N」 */
 :root { --shot-mark: oklch(0.58 0.22 27); }
-/* 修改点标记：原型元素挂 data-change=<N 纯编号>，联动高亮时显示红虚线框和编号。
+/* 改动点标记：原型元素挂 data-change=<N 纯编号> + data-change-kind=<add|mod|del>（省略=mod）。
+ * 默认由运行时给 body 挂 pd-changes-on → 打开产物即常驻显示；「✎ 改动」按钮可临时收起。
  * 徽章走伪元素（不进 DOM，序列化零残留）；挂点元素须保证 position 非 static（生成规范控制）。 */
 .pd-proto-body .macos-window [data-change].is-highlight,
-.pd-proto-body .mobile-frame [data-change].is-highlight {
+.pd-proto-body .mobile-frame [data-change].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change] {
   outline: 2px dashed var(--shot-mark);
   outline-offset: 3px;
 }
+/* 新增：实线框更醒目（本次新长出来的东西） */
+.pd-proto-body .macos-window [data-change][data-change-kind="add"].is-highlight,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="add"].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="add"],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="add"] {
+  outline-style: solid;
+}
+/* 删除：点线框 + 灰化提示「这里的东西被拿掉了」 */
+.pd-proto-body .macos-window [data-change][data-change-kind="del"].is-highlight,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="del"].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="del"],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="del"] {
+  outline-style: dotted;
+}
 .pd-proto-body .macos-window [data-change].is-highlight::before,
-.pd-proto-body .mobile-frame [data-change].is-highlight::before {
+.pd-proto-body .mobile-frame [data-change].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change]::before {
   content: attr(data-change);
   position: absolute; top: -20px; left: -11px;
   min-width: 22px; height: 22px; padding: 0 4px;
@@ -551,6 +638,34 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 1px 4px color-mix(in oklch, var(--shot-mark) 45%, transparent);
   z-index: 7; pointer-events: none; white-space: nowrap;
+}
+/* 常驻模式：元素自身可能是 overflow 容器（侧栏/表格/滚动区），outline 与上方徽章会被裁掉，
+ * 因此改「内描边 + 徽章落在元素内左上」——牺牲一点内容边缘，换扫图时框一定看得见 */
+body.pd-changes-on .pd-proto-body .macos-window [data-change],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change] {
+  box-shadow: inset 0 0 0 2px var(--shot-mark);
+}
+body.pd-changes-on .pd-proto-body .macos-window [data-change]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change]::before {
+  top: -6px; left: -6px;
+}
+/* 新增徽章：+N，方一点，和「修改」的圆徽章一眼分开 */
+.pd-proto-body .macos-window [data-change][data-change-kind="add"].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="add"].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="add"]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="add"]::before {
+  content: "+" attr(data-change);
+  border-radius: 6px;
+}
+/* 删除徽章：−N，白底红字红描边（空心＝消失） */
+.pd-proto-body .macos-window [data-change][data-change-kind="del"].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="del"].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="del"]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="del"]::before {
+  content: "−" attr(data-change);
+  background: var(--background);
+  color: var(--shot-mark);
+  box-shadow: inset 0 0 0 1.5px var(--shot-mark);
 }
 /* 通用组件标记：原型元素挂 data-comp="<key>"，hover 与右侧说明条目双向高亮 */
 .pd-proto-body .macos-window [data-comp], .pd-proto-body .mobile-frame [data-comp] { cursor: default; }

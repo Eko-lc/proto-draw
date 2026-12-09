@@ -38,6 +38,8 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 
 生成时复制本模板，按注释填充。`<head>` 内六对标记块**必须带**（内容留空，注入脚本回填），顺序固定：`theme → shared → layout → mermaid → webtool → draw`。
 
+> 写完先自查一遍：漏掉任何一对（尤其 `webtool`）都会让对应能力在运行时失效——注入脚本虽然会自动补全缺失块并打印警告，但补全属于兜底，不应依赖。`webtool` 块缺失时，左栏「🛠 网页工具」点击即失败。
+
 ```html
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -145,8 +147,10 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
                 <span data-edit>{页面标题，双击可改}</span>
               </div>
               <div class="pd-proto-actions">
-                <!-- 有截图才写按钮，与下方截图块成对 -->
+                <!-- 有截图才写原图按钮，与下方截图块成对 -->
                 <button class="pd-orig-btn" data-pd-orig-btn hidden>📷 原图</button>
+                <!-- 改动标注默认显示；此按钮仅用于临时收起/恢复，无 data-change 的站运行时自动隐藏 -->
+                <button class="pd-zbtn" data-pd-changes title="本站新增/修改/删除标记（默认显示，点击收起）">✎ 改动</button>
                 <button class="pd-zbtn" data-pd-flows title="点亮全部流转指向（↗徽标=可点击跳转目标站）">⇄ 流转</button>
               </div>
             </div>
@@ -213,6 +217,7 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
                 <span data-edit>{移动端页面标题}</span>
               </div>
               <div class="pd-proto-actions">
+                <button class="pd-zbtn" data-pd-changes title="本站新增/修改/删除标记（默认显示，点击收起）">✎ 改动</button>
                 <button class="pd-zbtn" data-pd-flows>⇄ 流转</button>
               </div>
             </div>
@@ -281,6 +286,12 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
   </div>
 </div>
 
+<!-- 文案锚点：弹窗 / 提示 / 脚本拼接句的唯一来源。必须排在调用 pdCopy 的业务脚本之前；
+     默认隐藏，⌘/Ctrl+Shift+L 打开浮层编辑。每条 = data-copy="全局唯一 key" + 纯文本（变量写 {name}，由脚本传值） -->
+<div id="pd-copy" hidden>
+  <!-- 示例：<p data-copy="p1.confirm">确认授权「{name}」引用商品中台全部商品？</p> -->
+</div>
+
 <!-- TOUR 数据（JSON 数组；site 必须是已存在的 data-site；首站=prd，随后按业务顺序走 proto） -->
 <script type="application/json" id="pd-tour-data">
 [
@@ -322,6 +333,46 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 | 无标记的原型文本叶子 | **自动可编辑**：运行时对 `.pd-proto-body .macos-window` 内无子元素的文本节点自动挂双击编辑 | 原型图内所有文字（标题/按钮/表格/徽标…） |
 | `input` / `select` / `textarea`（原型内） | 直接输入；值实时同步 DOM 属性，随任一保存动作落盘 | 原型内输入框 |
 | `data-no-edit` | 挂在元素上：该元素及其子级禁止编辑 | 装饰性固定内容 |
+| `data-copy="key"` | 文案锚点：动态文案的唯一来源（见下节），写在 `#pd-copy` 内 | 弹窗 / 提示 / 拼接句 |
+
+## 文案锚点体系（data-copy）
+
+**要解决的问题**：弹窗、toast、由变量拼接的句子写在 `<script>` 里。双击编辑只作用于 DOM 文本叶子，保存又只序列化 DOM——script 里的字既改不到，也不会跟着页面文字更新。同一句话存在两处，必然漂移：改了页面那句，弹窗还是旧的。
+
+**规则**：
+
+1. 用户可见的动态文案在 `#pd-copy` **只写一次**，脚本一律用 `pdCopy(key, vars)` 读取
+2. `#pd-copy` 必须排在调用 `pdCopy` 的业务脚本**之前**，否则首屏取不到锚点
+3. key 建议 `{站点}.{场景}`（如 `p9.auth.ok`），**全局唯一**，validate 检查重复
+4. 变量写成 `{name}`，由脚本传对象；**不要把变量值写死进句子**
+5. 锚点只放纯文本：不放标签，不手写 HTML 实体
+6. 脚本里不再出现同一句中文文案——`tip` / `confirm` / `alert` 的文案参数全部来自 `pdCopy`
+
+**正确写法**：
+
+```html
+<div id="pd-copy" hidden>
+  <p data-copy="p9.auth.ok">确认授权「{name}」引用商品中台全部商品？</p>
+  <p data-copy="p9.auth.done">已授权「{name}」，可引用全部中台商品</p>
+  <p data-copy="p9.remove">确认将「{name}」从列表中移除？</p>
+</div>
+<script>
+  confirm9({
+    text: pdCopy('p9.auth.ok', { name: name }),
+    onOk: function () { tip(pdCopy('p9.auth.done', { name: name })); }
+  });
+</script>
+```
+
+**反例**（改了存不住，弹窗也不会变）：
+
+```js
+text: '确认授权「' + name + '」引用商品中台全部商品？'
+```
+
+**编辑入口**：不占左栏——评审界面只留业务与流程按钮。需要就地改时按 `⌘/Ctrl+Shift+L`（或调 `protoDraw.openCopy()`）打开浮层，双击条目改字，变量以 chip 提示。锚点本身就在 DOM 里，「保存到原件 / 另存为」默认把它一起写进 HTML，不需要额外动作；浮层是运行时产物，不落盘。
+
+**容错**：`pdCopy` 缺 key 或漏传变量时不静默清空，而是原样保留 `{name}` 并在控制台告警，评审时能立刻看出哪条没接上。
 
 ## 左侧导航编辑
 
@@ -347,27 +398,37 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 
 ## 说明联动体系（data-comp / data-change / data-target）
 
-原型元素与同页功能概览条目 hover 双向高亮（站点级 scope），悬停改版说明时显示对应红框。详见 [`prototype-interaction.md`](prototype-interaction.md)。
+原型元素与同页功能概览条目 hover 双向高亮（站点级 scope）；改版站的改动标注默认常驻，「✎ 改动」按钮可临时收起。完整规则见 [`original-shot.md`](original-shot.md#改动标注有原图或已有功能页面时必做)，机制细节见 [`prototype-interaction.md`](prototype-interaction.md)。
 
 | 写法 | 挂点 | 说明 |
 |---|---|---|
 | `data-comp="goods-rows"` | 原型组件 | 通用联动标记；key 在站内唯一，跨站可重名 |
-| `data-change="1"` | 原型元素（改版修改点） | 悬停对应说明时显示红虚线框和编号（仅**有原图截图的站**）；N 按阅读顺序递增 |
-| `data-target="goods-rows"` | 同页功能概览 `<li>` | 对应原型组件；修改点写 `change-1`；多对一逗号分隔 |
+| `data-change="1"` | 原型元素（改动点） | 默认显示红框和编号，「✎ 改动」可临时收起；N 站内按阅读顺序递增 |
+| `data-change-kind="add"` | 同上元素 | 改动类型：`add` 新增 / `mod` 修改（默认）/ `del` 删除；决定徽章为 `+N` / `N` / `−N` 与框线样式 |
+| `data-target="goods-rows"` | 同页功能概览 `<li>` | 对应原型组件；改动点写 `change-1`；多对一逗号分隔 |
+
+站点级属性（写在 `<section class="pd-site">`）：
+
+| 写法 | 含义 |
+|---|---|
+| `data-revise` | 本站改既有功能页面但**没有原图截图**时声明改版（等同有原图的改动要求） |
+| `data-orig-mode="copy"` | 有原图但只是**复刻/对照重画**、无功能改动 → 免于改动标注（默认 `revise`） |
 
 生成纪律：
 - 功能说明每条**有原型挂点的条目都挂** data-target；纯描述条目（数据来源等）留空
-- 改版站按「改动 N · {元素}」说明现状与本次改动，编号与联动标记一一对应
+- **有原图或改既有功能页面的站：每个新增/修改/删除元素单独挂 data-change，一个元素一个挂点**；用大框套整块区域代替多处改动视为漏标（validate.js E16 拦截）
+- 改动条目统一写「改动 N · 新增/修改/删除 {元素}：现状 → 本次」，编号与挂点一一对应，站内 1..N 连续
 - 挂 data-change 的元素选常规流容器（避开 position:absolute 的遮罩/抽屉本体）
-- data-comp / data-change 元素仍可双击编辑（标记不是动作）
+- data-comp / data-change 元素仍可双击编辑（标记不是动作）；与 data-goto 可同时存在
 
 ## 生成时的顺序清单
 
 1. `PRD.md` 已确认，或用户已明确授权直接绘制。
 2. 复制骨架到 `{out}/index.html`，首站为默认激活的「需求说明-PRD」，随后为各原型站。
 3. 给 PRD 的流程节点补 `click` 跳站，更新 PRD.md 后同步全文到 `#pd-prd-source`，转义脚本闭合标签。
-4. 用 shared.css 组件和真实示例数据绘制原型。逐项检查控件和文案的必要性，再把业务规则和交互细节写进同页 `.prd-panel`。
-5. 导览从 PRD 出发，按业务顺序逐图。
-6. 有原图时将截图放进 `screenshots/` 并添加 shot 标记块。
-7. 注入：`node <SKILL>/assets/inject-assets.mjs {out}/index.html`
-8. 校验：`node <SKILL>/scripts/validate.js {out}/index.html`，0 错误才交付。
+4. 用 shared.css 组件和真实示例数据绘制原型。逐项检查控件和文案的必要性，再把业务规则和交互细节写进同页 `.prd-panel`。弹窗 / 提示 / 拼接文案写进 `#pd-copy`（排在业务脚本之前），脚本用 `pdCopy(key, vars)` 读取。
+5. **有原图或改既有页面**：先列改动清单（新增/修改/删除逐项编号，一个元素一条），再逐个元素挂 `data-change` + `data-change-kind`，功能概览写「改动 N · 新增/修改/删除 {元素}」条目。复刻无改动标 `data-orig-mode="copy"`，无原图的改版站标 `data-revise`。
+6. 导览从 PRD 出发，按业务顺序逐图。
+7. 有原图时将截图放进 `screenshots/` 并添加 shot 标记块。
+8. 注入：`node <SKILL>/assets/inject-assets.mjs {out}/index.html`
+9. 校验：`node <SKILL>/scripts/validate.js {out}/index.html`，0 错误才交付。

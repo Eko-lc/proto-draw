@@ -7,6 +7,7 @@
  *   3. 原型窗口：沿用 proto-gen 自然尺寸，不包自定义画布或缩放层
  *   4. 文本编辑：左栏、data-edit 显式标记与原型内文本叶子均支持双击编辑
  *      input/select/textarea 直接输入，value 同步属性（序列化可保留）
+ *      动态文案（弹窗/提示/拼接句）走 #pd-copy 锚点，脚本经 pdCopy() 读取
  *   5. mermaid 图卡：渲染 / 页内编辑 / 实时预览 / 写回源码块 / 节点点击跳站点
  *   6. 原图浮层：section 标题行「原图」按钮 → 浮层展开截图
  *   7. PRD 站：markdown 源码内嵌 → 渲染视图 / 源码编辑双模式 → 导出 PRD.md
@@ -634,7 +635,144 @@
     if (el.value) el.setAttribute('value', el.value); else el.removeAttribute('value');
   }
 
-  /* 4c. 原型框内原生滚动：只让内容区滚动，标题栏 / 状态栏 / tabbar 固定。 */
+  /* 4c. 文案锚点：用户可见的动态文案（弹窗 / 提示 / 脚本拼接句）统一写进 #pd-copy，
+   * 脚本经 pdCopy(key, vars) 读取。锚点是 DOM 文本叶子，双击编辑与序列化天然保留——
+   * 从根上避免「页面文字改了、JS 里那份没改」的双副本漂移。 */
+  var copyPanel = null;
+
+  function copyRoot() { return document.getElementById('pd-copy'); }
+
+  function copyDef(key) {
+    var root = copyRoot();
+    if (!root || !key) return null;
+    var defs = $all('[data-copy]', root);
+    for (var i = 0; i < defs.length; i++) {
+      if (defs[i].getAttribute('data-copy') === key) return defs[i];
+    }
+    return null;
+  }
+
+  function copyKeys(text) {
+    var out = [];
+    String(text || '').replace(/\{(\w+)\}/g, function (m, name) {
+      if (out.indexOf(name) === -1) out.push(name);
+      return m;
+    });
+    return out;
+  }
+
+  /* 取文案并插值：缺 key / 缺变量都保留原样并告警，评审时立刻能看到哪条没接上 */
+  function pdCopy(key, vars) {
+    var def = copyDef(key);
+    if (!def) {
+      console.warn('[proto-draw] 缺少文案锚点：' + key + '（应写在 #pd-copy > [data-copy]）');
+      return key;
+    }
+    return def.textContent.replace(/\{(\w+)\}/g, function (m, name) {
+      if (!vars || vars[name] == null) {
+        console.warn('[proto-draw] 文案 ' + key + ' 缺少变量 {' + name + '}');
+        return m;
+      }
+      return String(vars[name]);
+    });
+  }
+
+  function buildCopyPanel() {
+    var mask = document.createElement('div');
+    mask.className = 'pd-copy-mask';
+    mask.innerHTML =
+      '<div class="pd-copy-panel" role="dialog" aria-modal="true" aria-label="文案锚点">' +
+        '<div class="pd-copy-head">' +
+          '<span class="pd-copy-title">文案</span>' +
+          '<span class="pd-copy-sub">双击条目改字 · 花括号里的变量由脚本传入，别删</span>' +
+          '<button class="pd-copy-close" aria-label="关闭">✕</button>' +
+        '</div>' +
+        '<div class="pd-copy-list"></div>' +
+        '<div class="pd-copy-foot">改完用「保存到原件」写进 HTML · 脚本调用 <code>pdCopy(key, vars)</code></div>' +
+      '</div>';
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask || e.target.closest('.pd-copy-close')) closeCopyPanel();
+    });
+    document.body.appendChild(mask);
+    return mask;
+  }
+
+  function renderCopyList() {
+    if (!copyPanel) return;
+    var list = $('.pd-copy-list', copyPanel);
+    if (!list) return;
+    var root = copyRoot();
+    var defs = root ? $all('[data-copy]', root) : [];
+    list.innerHTML = '';
+    if (!defs.length) {
+      var empty = document.createElement('div');
+      empty.className = 'pd-copy-empty';
+      empty.textContent = '还没有文案锚点。弹窗、提示、由脚本拼接的句子都写进 #pd-copy，脚本改用 pdCopy(key, vars) 读取。';
+      list.appendChild(empty);
+      return;
+    }
+    defs.forEach(function (def) {
+      var item = document.createElement('div');
+      item.className = 'pd-copy-item';
+
+      var code = document.createElement('code');
+      code.className = 'pd-copy-key';
+      code.textContent = def.getAttribute('data-copy') || '';
+
+      var text = document.createElement('div');
+      text.className = 'pd-copy-text';
+      text.textContent = def.textContent;
+
+      var vars = copyKeys(def.textContent);
+      var chips = document.createElement('div');
+      chips.className = 'pd-copy-vars';
+      if (vars.length) {
+        vars.forEach(function (name) {
+          var chip = document.createElement('span');
+          chip.textContent = '{' + name + '}';
+          chips.appendChild(chip);
+        });
+      } else {
+        chips.textContent = '整句固定，无变量';
+      }
+
+      item.appendChild(code);
+      item.appendChild(text);
+      item.appendChild(chips);
+      list.appendChild(item);
+
+      makeEditable(text, false, function (value) {
+        var next = value.replace(/\s+/g, ' ').trim();
+        if (!next) { text.textContent = def.textContent; return; }
+        if (next === def.textContent) return;
+        def.textContent = next;
+        setDirty(true);
+        setTimeout(renderCopyList, 0);
+      });
+    });
+  }
+
+  /* 入口不走左栏按钮（评审界面要干净）：⌘/Ctrl+Shift+L 或 protoDraw.openCopy() */
+  function openCopyPanel() {
+    if (!copyPanel) copyPanel = buildCopyPanel();
+    renderCopyList();
+    copyPanel.classList.add('show');
+    if (tour.active) endTour();
+  }
+
+  function closeCopyPanel() {
+    if (!copyPanel || !copyPanel.classList.contains('show')) return;
+    var editing = $('.pd-copy-mask [contenteditable]');
+    if (editing) editing.blur();
+    copyPanel.classList.remove('show');
+  }
+
+  function toggleCopyPanel() {
+    if (copyPanel && copyPanel.classList.contains('show')) closeCopyPanel();
+    else openCopyPanel();
+  }
+
+  /* 4d. 原型框内原生滚动：只让内容区滚动，标题栏 / 状态栏 / tabbar 固定。 */
   function setupPrototypeScrolling() {
     $all('.pd-proto-body').forEach(function (proto) {
       $all('.app-main, .app-sidebar, .sidebar-apps, .mobile-content, .mobile-sheet__body', proto).forEach(function (scroller) {
@@ -675,6 +813,12 @@
       if (webToolOn()) closeWebTool(); else openWebTool();
       return;
     }
+    /* 文案锚点浮层：入口不进左栏（评审界面保持干净），只用快捷键与 protoDraw.openCopy() */
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'l' || e.key === 'L')) {
+      e.preventDefault();
+      toggleCopyPanel();
+      return;
+    }
     if (webToolOn()) {
       if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z')) {
         var tag = e.target && e.target.tagName;
@@ -700,6 +844,7 @@
       if (gmask) { graphZoom.close && graphZoom.close(); return; }
       var mask = $('.pd-orig-mask.show');
       if (mask) { mask.classList.remove('show'); return; }
+      if (copyPanel && copyPanel.classList.contains('show')) { closeCopyPanel(); return; }
       if (tour.active) endTour();
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -975,6 +1120,37 @@
         comp.addEventListener('mouseleave', function (e) {
           e.stopPropagation();
           bullets.forEach(function (b) { b.classList.remove('is-highlight'); });
+        });
+      });
+    });
+  }
+
+  /* ════════════════ 6c. 改动标注默认常驻（✎ 改动） ════════════════ */
+  /* 打开产物即显示全部改动标注——评审不用点任何按钮就能看到哪里新增/修改/删除。
+   * 标题行「✎ 改动」按钮改为「临时收起 / 恢复」：body 挂 pd-changes-on 控制常驻，
+   * 收起后仍可在悬停说明条目时临时定位（三态徽章见 app-layout.css）。
+   * 状态跨站同步；无改动标记的站隐藏按钮（不留死开关）。 */
+  function setupChangeMarks() {
+    var btns = $all('[data-pd-changes]');
+    if (!btns.length) return;
+    if (!$('[data-change]')) { /* 全新需求：没有标注可显示 */
+      btns.forEach(function (btn) { btn.hidden = true; });
+      return;
+    }
+    /* 默认显示：页面打开即常驻，按钮点亮；点击一次收起，再点恢复 */
+    document.body.classList.add('pd-changes-on');
+    btns.forEach(function (btn) {
+      var body = btn.closest('.pd-proto-body');
+      var hasMarks = body ? !!$('[data-change]', body) : false;
+      if (!hasMarks) { btn.hidden = true; return; }
+      btn.classList.add('on');
+      btn.setAttribute('aria-pressed', 'true');
+      btn.addEventListener('click', function () {
+        var on = document.body.classList.toggle('pd-changes-on');
+        btns.forEach(function (b) {
+          if (b.hidden) return;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
         });
       });
     });
@@ -1385,6 +1561,8 @@
     /* 浮层 / 导览卡 / contenteditable 残留 / 流转模式 / 联动高亮 */
     $all('.pd-orig-mask', clone).forEach(function (m) { m.classList.remove('show'); });
     $all('.pd-tour', clone).forEach(function (t) { t.classList.remove('show'); });
+    /* 文案浮层是运行时产物，锚点本体（#pd-copy）留在文件里 */
+    $all('.pd-copy-mask', clone).forEach(function (m) { m.remove(); });
     $all('[contenteditable]', clone).forEach(function (el) { el.removeAttribute('contenteditable'); });
     $all('.is-highlight', clone).forEach(function (el) { el.classList.remove('is-highlight'); });
     $all('.pd-scroll-region', clone).forEach(function (el) {
@@ -1397,7 +1575,12 @@
     $all('.pd-side-toggle', clone).forEach(function (b) { b.innerHTML = ''; });
     var cloneBody = $('body', clone) || clone;
     cloneBody.classList.remove('pd-flows-on');
+    cloneBody.classList.remove('pd-changes-on');
     $all('[data-pd-flows]', clone).forEach(function (b) {
+      b.classList.remove('on');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    $all('[data-pd-changes]', clone).forEach(function (b) {
       b.classList.remove('on');
       b.setAttribute('aria-pressed', 'false');
     });
@@ -1654,7 +1837,11 @@
     var frame = activeProtoFrame();
     if (!frame) { flash('先切到原型站，再打开网页工具'); return; }
     if (!window.customElements || !customElements.get('pd-webtool')) {
-      flash('网页工具资源未注入：请重跑 inject-assets.mjs');
+      /* 分开提示：缺标记 vs 有标记但引擎没载入（后者多半是块空或 vendor 异常） */
+      var hasWebtoolMark = !!(document.head && document.head.innerHTML.indexOf('@proto-draw:' + 'webtool') !== -1);
+      flash(hasWebtoolMark
+        ? '网页工具引擎未载入：webtool 块为空或脚本异常，重跑 inject-assets.mjs（会自动补全并回填）'
+        : '网页工具未启用：HTML 缺 webtool 标记块，重跑 inject-assets.mjs 会自动补全后回填');
       return;
     }
     var site = frame.closest('.pd-site');
@@ -1907,6 +2094,7 @@
     setupPrototypeScrolling();
     setupFlowGoto();
     setupDocLink();
+    setupChangeMarks();
     setupSidePanels();
     setupGraphZoomShell();
     setupOrigShots();
@@ -1932,6 +2120,8 @@
       save: saveOriginalFile,
       saveOriginal: saveOriginalFile,
       saveAs: saveAsFile,
+      copy: pdCopy,
+      openCopy: openCopyPanel,
       setActiveSite: setActiveSite,
       renderPrd: renderPrdView,
       renderMd: renderMd,

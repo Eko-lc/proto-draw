@@ -5,7 +5,9 @@
  * 用法: node validate.js path/to/index.html
  *
  * 0 错误才可交付。校验项：
- *   E1  六对注入标记块（theme/shared/layout/mermaid/webtool/draw）成对且唯一
+ *   E1  六对注入标记块（theme/shared/layout/mermaid/webtool/draw）成对且唯一；
+ *       proto-draw 产物（含 pd-stage / webtool 按钮 / 任一标记）缺块即报错，
+ *       非产物才降级为提示
  *   E2  mermaid 块位于 draw 块之前
  *   E3  shot 标记块成对、data-src 存在、图片文件真实存在、已注入（非空 img）
  *   E4  站点 .pd-site：data-site 唯一，首站「需求说明-PRD」默认打开，后接 ≥1 个 proto 站
@@ -19,14 +21,18 @@
  *   E12 原型单元结构：.pd-proto-stack + .proto-with-prd，macOS / mobile 原型直接展示；
  *       禁止旧版 .pd-canvas / .pd-canvas-inner / 缩放拖拽控件
  *   E13 功能概览联动指向：功能概览 li[data-target] 的 key 在原型内有挂点（data-comp=key
- *       或 data-change=N→change-N）；修改点在功能概览有对应条目（缺则警告）
+ *       或 data-change=N→change-N）
  *   E14 双保存入口：data-pd-save-original / data-pd-save-as 各恰好 1 个，
  *       按钮文字（保存到原件 / 另存为）与 title 快捷键提示符合约定
  *   E15 网页工具：按钮与 webtool 注入块成对；静态 HTML 无工具运行时残留
+ *   E16 改版站改动标注：有原图（未标 data-orig-mode="copy"）或 data-revise 的站必须有改动标注；
+ *       站内编号 1..N 连续；挂点↔「改动 N」条目一一对应；data-change-kind 限 add/mod/del
  *   W1  有 .pd-orig-img 但 section 标题行缺 [data-pd-orig-btn]（原图无法展开）→ 按错误处理
  *   W2  原型站缺直接使用的 .macos-window（提示是否忘了画原型）
  *   W3  mermaid 源码疑似含 classDef/style 写死颜色（换肤不跟随，仅提示）
  *   W4  左栏收缩按钮（data-pd-tree-collapse/expand 两钮）缺失或重复（仅提示）
+ *   W5  内联脚本里硬编码了用户可见文案（弹窗 / 提示 / 拼接句）——双击改不到、保存不更新，
+ *       应写进 #pd-copy 并用 pdCopy(key, vars) 读取（仅提示）
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -81,7 +87,15 @@ if (marks.draw.s > 0 && marks.mermaid.s > 0) {
   if (mIdx > dIdx) err('mermaid 块必须位于 draw 块之前');
 }
 const missing = BLOCKS.filter((n) => marks[n].s === 0);
-if (missing.length) warn(`未发现标记块：${missing.join(' / ')}（未注入或非本 skill 产物）`);
+if (missing.length) {
+  /* 产物外壳在但缺块 → 硬错误：webtool 缺块会让「网页工具」点击即报资源未注入 */
+  const isArtifact = /class="pd-stage"|data-pd-webtool-btn|id="pd-prd-source"/.test(html);
+  if (isArtifact) {
+    err(`缺注入标记块：${missing.join(' / ')}——proto-draw 产物六块必须齐全；跑 inject-assets.mjs 会自动补全并注入`);
+  } else {
+    warn(`未发现标记块：${missing.join(' / ')}（未注入或非本 skill 产物）`);
+  }
+}
 
 /* ---------- E3 shot 块 ---------- */
 console.log('▸ 原图截图块');
@@ -298,18 +312,100 @@ let targetCount = 0;
 while ((tk = targetRe.exec(html)) !== null) {
   targetCount++;
   tk[1].split(',').map((k) => k.trim()).filter(Boolean).forEach((k) => {
+    /* 改动标注的 change-N 按站 scope 由 E16 判定（跨站可重号，全局 compKeys 会误判） */
+    if (/^change-\d+$/.test(k)) return;
     if (!compKeys.has(k)) err(`功能概览条目 data-target「${k}」在原型内无挂点（data-comp="${k}" 或 data-change 对应 change-N）`);
   });
 }
-/* 修改点必须配说明，否则无法联动。 */
-changeNums.forEach((n) => {
-  if (!new RegExp(`data-target="[^"]*\\bchange-${n}\\b[^"]*"`).test(html)) {
-    warn(`修改点 data-change="${n}" 在功能概览无对应条目（data-target="change-${n}"）`);
-  }
-});
+/* 修改点必须配说明，否则无法联动（按站 scope 由 E16 逐站判定；此处仅收集 key） */
 if (compKeys.size === 0 && targetCount === 0) {
   /* 两边都没有：不强制（简单需求可不标联动），不算错误 */
 }
+
+/* ---------- E16 改版站改动标注（data-change / data-change-kind） ----------
+ * 「有原图或已有功能页面」的站必须逐个新增/修改/删除元素挂标注，否则评审看不出改了什么。
+ * 改版站判定：有 .pd-orig-img 且未标 data-orig-mode="copy"；或 section 上标了 data-revise。
+ * 站点 scope：每站编号从 1 连续递增，跨站可重号。 */
+console.log('▸ 改动标注');
+const CHANGE_KINDS = ['add', 'mod', 'del'];
+sites.filter((s) => s.type === 'proto').forEach((s) => {
+  const block = s.block;
+  if (!block) return;
+  const tag = (block.match(/<section\b[^>]*>/) || [''])[0];
+  const origMode = (tag.match(/data-orig-mode="([^"]*)"/) || [])[1] || 'revise';
+  const hasOrig = /class="[^"]*pd-orig-img/.test(block);
+  const isRevise = hasOrig ? origMode !== 'copy' : /\sdata-revise(?=[\s=>])/.test(tag);
+
+  /* 元素挂点（标签级配对，避免属性串行） */
+  const markTags = [...block.matchAll(/<[a-zA-Z][\w-]*\b[^>]*\bdata-change="([^"]*)"[^>]*>/g)];
+  const markNums = new Set();
+  markTags.forEach(([fullTag, val]) => {
+    if (!/^\d+$/.test(val)) {
+      err(`站点 ${s.id} 的 data-change「${val}」必须是纯编号数字（徽章直显 + key 归一 change-N）`);
+      return;
+    }
+    markNums.add(val);
+    const kind = (fullTag.match(/data-change-kind="([^"]*)"/) || [])[1];
+    if (kind && !CHANGE_KINDS.includes(kind)) {
+      err(`站点 ${s.id} 改动 ${val} 的 data-change-kind「${kind}」不合法，仅支持 ${CHANGE_KINDS.join('/')}`);
+    }
+  });
+  /* kind 误挂（无 data-change） */
+  [...block.matchAll(/<[a-zA-Z][\w-]*\b[^>]*\bdata-change-kind="[^"]*"[^>]*>/g)].forEach(([fullTag]) => {
+    if (!/\bdata-change="/.test(fullTag)) warn(`站点 ${s.id} 有元素挂了 data-change-kind 但缺 data-change 编号`);
+  });
+
+  /* 条目（li 级）：change-N → 是否删除类 */
+  const targetNums = new Map();
+  [...block.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/g)].forEach(([, attrs, inner]) => {
+    const targets = (attrs.match(/data-target="([^"]*)"/) || [])[1];
+    if (!targets) return;
+    const kindAttr = (attrs.match(/data-change-kind="([^"]*)"/) || [])[1];
+    const text = inner.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+    targets.split(',').map((k) => k.trim()).forEach((k) => {
+      const m = k.match(/^change-(\d+)$/);
+      if (!m) return;
+      targetNums.set(m[1], { del: kindAttr === 'del' || /^改动\d+[·:]?删除/.test(text) });
+    });
+  });
+
+  if (isRevise && markNums.size === 0 && targetNums.size === 0) {
+    err(`改版站 ${s.id} 没有任何改动标注——逐个新增/修改/删除元素挂 data-change，并在同页功能概览写「改动 N · 新增/修改/删除 {元素}」（见 references/original-shot.md）`);
+    return;
+  }
+  if (!markNums.size && !targetNums.size) return;
+
+  /* 编号占位：1..max 连续，不留空洞 */
+  const space = new Set([...markNums, ...targetNums.keys()]);
+  const max = Math.max(...[...space].map(Number));
+  for (let i = 1; i <= max; i++) {
+    if (!space.has(String(i))) err(`站点 ${s.id} 改动编号不连续：缺 change-${i}（现有 ${[...space].sort((a, b) => a - b).join('/')}）`);
+  }
+  /* 挂点 → 必须有说明条目 */
+  markNums.forEach((n) => {
+    if (!targetNums.has(n)) {
+      err(`站点 ${s.id} 改动 ${n} 在原型上有挂点，但功能概览无对应条目（写 data-target="change-${n}"）`);
+    }
+  });
+  /* 说明条目 → 必须有挂点（删除类可只写说明，提示补挂点更佳） */
+  targetNums.forEach((info, n) => {
+    if (markNums.has(n)) return;
+    if (info.del) warn(`站点 ${s.id} 改动 ${n} 为删除类、图上无挂点——建议在被删除元素的位置容器上挂 data-change="${n}" data-change-kind="del" 圈出删除位置`);
+    else err(`站点 ${s.id} 功能概览条目 change-${n} 在原型内无挂点（data-change="${n}"）`);
+  });
+  /* 有标注但站点未声明改版：补 data-revise / 原图，避免后续维护看不懂为何在改 */
+  if (!isRevise && markNums.size) {
+    warn(`站点 ${s.id} 有改动标注但不是改版站（无原图、未标 data-revise）——补 section 的 data-revise 或原图截图`);
+  }
+  /* 有标注但缺收起按钮：无法在评审时看干净画面 */
+  if (markNums.size && !/data-pd-changes(?=[\s=>])/.test(block)) {
+    warn(`站点 ${s.id} 有改动标注但标题行缺「✎ 改动」按钮（data-pd-changes）——无法临时收起标注`);
+  }
+  /* 改版站零改动标注的兜底提示：有原图但标了 copy 模式而实际改了东西 */
+  if (hasOrig && origMode === 'copy' && markNums.size) {
+    warn(`站点 ${s.id} 标了 data-orig-mode="copy"（复刻无改动）却挂有改动标注——二者语义冲突`);
+  }
+});
 
 /* ---------- W1/W2 原图按钮与原型本体 ---------- */
 console.log('▸ 原型完整性');
@@ -346,6 +442,50 @@ for (const [attr, label] of SIDE_BTNS) {
   else if (n > 1) warn(`[${attr}] 出现 ${n} 次——应恰好 1 个`);
 }
 
+/* ---------- W5 动态文案硬编码 ---------- */
+console.log('▸ 动态文案');
+/* 注入块里的运行时与第三方库自带大量中文，先整块剔掉，只看作者写的脚本 */
+const authorHtml = html.replace(
+  /<!--\s*@proto-draw:[\w-]+:start[^>]*-->[\s\S]*?<!--\s*@proto-draw:[\w-]+:end\s*-->/g,
+  '',
+);
+const authorScripts = Array.from(authorHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g))
+  .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs)
+    && !/type\s*=\s*["'](?:application\/json|text\/plain)["']/.test(attrs)
+    && !/pd-flow-source/.test(attrs));
+
+const HARD_COPY_RES = [
+  /\b(?:text|title|desc|message|content|tip|toast|label)\s*:\s*(['"])([^'"]*[\u4e00-\u9fa5][^'"]*)\1/g,
+  /\b(?:confirm|alert|tip|toast|notify)\s*\(\s*(['"])([^'"]*[\u4e00-\u9fa5][^'"]*)\1/g,
+];
+const hardCopyHits = [];
+for (const [, , body] of authorScripts) {
+  for (const line of body.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || /^(\/\/|\/\*|\*)/.test(trimmed)) continue;
+    /* 先抹掉已走锚点的调用，避免同一行有 pdCopy 就整行放过 */
+    const scanned = trimmed.replace(/pdCopy\([^)]*\)/g, '');
+    for (const re of HARD_COPY_RES) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(scanned)) !== null) {
+        /* 过短的串多是状态值（'通过' / '完成'），不当作文案 */
+        if (m[2].length >= 4) hardCopyHits.push(m[2]);
+      }
+    }
+  }
+}
+if (hardCopyHits.length) {
+  const sample = hardCopyHits[0].length > 18 ? `${hardCopyHits[0].slice(0, 18)}…` : hardCopyHits[0];
+  warn(`内联脚本里有 ${hardCopyHits.length} 处用户可见文案硬编码（如「${sample}」）——双击改不到、保存也不更新；写进 #pd-copy，脚本改用 pdCopy(key, vars) 读取`);
+}
+/* key 重复会让 pdCopy 静默取到第一条，文案张冠李戴 */
+const copyKeyList = Array.from(authorHtml.matchAll(/data-copy="([^"]+)"/g), ([, k]) => k);
+const dupCopyKeys = [...new Set(copyKeyList.filter((k, i) => copyKeyList.indexOf(k) !== i))];
+if (dupCopyKeys.length) {
+  warn(`#pd-copy 里 data-copy key 重复：${dupCopyKeys.join(' / ')}——pdCopy 只取第一条，改名保证全局唯一`);
+}
+
 /* ---------- E14 双保存入口 ---------- */
 console.log('▸ 双保存入口');
 /* 按钮文字是给评审人看的约定文案：漂移就提示，避免骨架与脚本/文档各说各话 */
@@ -380,7 +520,7 @@ console.log('▸ 网页工具');
 const hasWebToolBtn = /data-pd-webtool-btn(?=[\s=>])/.test(html);
 const hasWebToolBlock = marks.webtool && marks.webtool.s === 1;
 if (hasWebToolBtn && !hasWebToolBlock) {
-  err('有 [data-pd-webtool-btn] 但缺 @proto-draw:webtool 标记块——跑 inject-assets.mjs 回填引擎');
+  err('有 [data-pd-webtool-btn] 但缺 @proto-draw:webtool 标记块——「网页工具」会点不开；跑 inject-assets.mjs 自动补全并回填引擎');
 }
 if (!hasWebToolBtn && hasWebToolBlock) {
   warn('有 webtool 注入块但缺 [data-pd-webtool-btn] 按钮——旧原型可忽略');
