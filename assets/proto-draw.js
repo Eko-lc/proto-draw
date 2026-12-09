@@ -980,6 +980,29 @@
     });
   }
 
+  /* ════════════════ 6c. 改动标注常驻模式（✎ 改动） ════════════════ */
+  /* 默认只在悬停说明条目时显红框；评审要「一眼看全哪些是新增/修改」时点标题行「✎ 改动」，
+   * body 挂 pd-changes-on 让本站全部 [data-change] 常驻显示（三态徽章见 app-layout.css）。
+   * 状态跨站同步；无改动标记的站隐藏按钮（不留死开关）。 */
+  function setupChangeMarks() {
+    var btns = $all('[data-pd-changes]');
+    if (!btns.length) return;
+    btns.forEach(function (btn) {
+      var body = btn.closest('.pd-proto-body');
+      var hasMarks = body ? !!$('[data-change]', body) : !!$('[data-change]');
+      if (!hasMarks) { btn.hidden = true; return; }
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', function () {
+        var on = document.body.classList.toggle('pd-changes-on');
+        btns.forEach(function (b) {
+          if (b.hidden) return;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+      });
+    });
+  }
+
   /* ════════════════ 7. 原图浮层 ════════════════ */
   function setupOrigShots() {
     $all('.pd-proto-body').forEach(function (body) {
@@ -1397,7 +1420,12 @@
     $all('.pd-side-toggle', clone).forEach(function (b) { b.innerHTML = ''; });
     var cloneBody = $('body', clone) || clone;
     cloneBody.classList.remove('pd-flows-on');
+    cloneBody.classList.remove('pd-changes-on');
     $all('[data-pd-flows]', clone).forEach(function (b) {
+      b.classList.remove('on');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    $all('[data-pd-changes]', clone).forEach(function (b) {
       b.classList.remove('on');
       b.setAttribute('aria-pressed', 'false');
     });
@@ -1907,6 +1935,7 @@
     setupPrototypeScrolling();
     setupFlowGoto();
     setupDocLink();
+    setupChangeMarks();
     setupSidePanels();
     setupGraphZoomShell();
     setupOrigShots();

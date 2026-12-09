@@ -19,10 +19,12 @@
  *   E12 原型单元结构：.pd-proto-stack + .proto-with-prd，macOS / mobile 原型直接展示；
  *       禁止旧版 .pd-canvas / .pd-canvas-inner / 缩放拖拽控件
  *   E13 功能概览联动指向：功能概览 li[data-target] 的 key 在原型内有挂点（data-comp=key
- *       或 data-change=N→change-N）；修改点在功能概览有对应条目（缺则警告）
+ *       或 data-change=N→change-N）
  *   E14 双保存入口：data-pd-save-original / data-pd-save-as 各恰好 1 个，
  *       按钮文字（保存到原件 / 另存为）与 title 快捷键提示符合约定
  *   E15 网页工具：按钮与 webtool 注入块成对；静态 HTML 无工具运行时残留
+ *   E16 改版站改动标注：有原图（未标 data-orig-mode="copy"）或 data-revise 的站必须有改动标注；
+ *       站内编号 1..N 连续；挂点↔「改动 N」条目一一对应；data-change-kind 限 add/mod/del
  *   W1  有 .pd-orig-img 但 section 标题行缺 [data-pd-orig-btn]（原图无法展开）→ 按错误处理
  *   W2  原型站缺直接使用的 .macos-window（提示是否忘了画原型）
  *   W3  mermaid 源码疑似含 classDef/style 写死颜色（换肤不跟随，仅提示）
@@ -298,18 +300,100 @@ let targetCount = 0;
 while ((tk = targetRe.exec(html)) !== null) {
   targetCount++;
   tk[1].split(',').map((k) => k.trim()).filter(Boolean).forEach((k) => {
+    /* 改动标注的 change-N 按站 scope 由 E16 判定（跨站可重号，全局 compKeys 会误判） */
+    if (/^change-\d+$/.test(k)) return;
     if (!compKeys.has(k)) err(`功能概览条目 data-target「${k}」在原型内无挂点（data-comp="${k}" 或 data-change 对应 change-N）`);
   });
 }
-/* 修改点必须配说明，否则无法联动。 */
-changeNums.forEach((n) => {
-  if (!new RegExp(`data-target="[^"]*\\bchange-${n}\\b[^"]*"`).test(html)) {
-    warn(`修改点 data-change="${n}" 在功能概览无对应条目（data-target="change-${n}"）`);
-  }
-});
+/* 修改点必须配说明，否则无法联动（按站 scope 由 E16 逐站判定；此处仅收集 key） */
 if (compKeys.size === 0 && targetCount === 0) {
   /* 两边都没有：不强制（简单需求可不标联动），不算错误 */
 }
+
+/* ---------- E16 改版站改动标注（data-change / data-change-kind） ----------
+ * 「有原图或已有功能页面」的站必须逐个新增/修改/删除元素挂标注，否则评审看不出改了什么。
+ * 改版站判定：有 .pd-orig-img 且未标 data-orig-mode="copy"；或 section 上标了 data-revise。
+ * 站点 scope：每站编号从 1 连续递增，跨站可重号。 */
+console.log('▸ 改动标注');
+const CHANGE_KINDS = ['add', 'mod', 'del'];
+sites.filter((s) => s.type === 'proto').forEach((s) => {
+  const block = s.block;
+  if (!block) return;
+  const tag = (block.match(/<section\b[^>]*>/) || [''])[0];
+  const origMode = (tag.match(/data-orig-mode="([^"]*)"/) || [])[1] || 'revise';
+  const hasOrig = /class="[^"]*pd-orig-img/.test(block);
+  const isRevise = hasOrig ? origMode !== 'copy' : /\sdata-revise(?=[\s=>])/.test(tag);
+
+  /* 元素挂点（标签级配对，避免属性串行） */
+  const markTags = [...block.matchAll(/<[a-zA-Z][\w-]*\b[^>]*\bdata-change="([^"]*)"[^>]*>/g)];
+  const markNums = new Set();
+  markTags.forEach(([fullTag, val]) => {
+    if (!/^\d+$/.test(val)) {
+      err(`站点 ${s.id} 的 data-change「${val}」必须是纯编号数字（徽章直显 + key 归一 change-N）`);
+      return;
+    }
+    markNums.add(val);
+    const kind = (fullTag.match(/data-change-kind="([^"]*)"/) || [])[1];
+    if (kind && !CHANGE_KINDS.includes(kind)) {
+      err(`站点 ${s.id} 改动 ${val} 的 data-change-kind「${kind}」不合法，仅支持 ${CHANGE_KINDS.join('/')}`);
+    }
+  });
+  /* kind 误挂（无 data-change） */
+  [...block.matchAll(/<[a-zA-Z][\w-]*\b[^>]*\bdata-change-kind="[^"]*"[^>]*>/g)].forEach(([fullTag]) => {
+    if (!/\bdata-change="/.test(fullTag)) warn(`站点 ${s.id} 有元素挂了 data-change-kind 但缺 data-change 编号`);
+  });
+
+  /* 条目（li 级）：change-N → 是否删除类 */
+  const targetNums = new Map();
+  [...block.matchAll(/<li\b([^>]*)>([\s\S]*?)<\/li>/g)].forEach(([, attrs, inner]) => {
+    const targets = (attrs.match(/data-target="([^"]*)"/) || [])[1];
+    if (!targets) return;
+    const kindAttr = (attrs.match(/data-change-kind="([^"]*)"/) || [])[1];
+    const text = inner.replace(/<[^>]+>/g, '').replace(/\s+/g, '');
+    targets.split(',').map((k) => k.trim()).forEach((k) => {
+      const m = k.match(/^change-(\d+)$/);
+      if (!m) return;
+      targetNums.set(m[1], { del: kindAttr === 'del' || /^改动\d+[·:]?删除/.test(text) });
+    });
+  });
+
+  if (isRevise && markNums.size === 0 && targetNums.size === 0) {
+    err(`改版站 ${s.id} 没有任何改动标注——逐个新增/修改/删除元素挂 data-change，并在同页功能概览写「改动 N · 新增/修改/删除 {元素}」（见 references/original-shot.md）`);
+    return;
+  }
+  if (!markNums.size && !targetNums.size) return;
+
+  /* 编号占位：1..max 连续，不留空洞 */
+  const space = new Set([...markNums, ...targetNums.keys()]);
+  const max = Math.max(...[...space].map(Number));
+  for (let i = 1; i <= max; i++) {
+    if (!space.has(String(i))) err(`站点 ${s.id} 改动编号不连续：缺 change-${i}（现有 ${[...space].sort((a, b) => a - b).join('/')}）`);
+  }
+  /* 挂点 → 必须有说明条目 */
+  markNums.forEach((n) => {
+    if (!targetNums.has(n)) {
+      err(`站点 ${s.id} 改动 ${n} 在原型上有挂点，但功能概览无对应条目（写 data-target="change-${n}"）`);
+    }
+  });
+  /* 说明条目 → 必须有挂点（删除类可只写说明，提示补挂点更佳） */
+  targetNums.forEach((info, n) => {
+    if (markNums.has(n)) return;
+    if (info.del) warn(`站点 ${s.id} 改动 ${n} 为删除类、图上无挂点——建议在被删除元素的位置容器上挂 data-change="${n}" data-change-kind="del" 圈出删除位置`);
+    else err(`站点 ${s.id} 功能概览条目 change-${n} 在原型内无挂点（data-change="${n}"）`);
+  });
+  /* 有标注但站点未声明改版：补 data-revise / 原图，避免后续维护看不懂为何在改 */
+  if (!isRevise && markNums.size) {
+    warn(`站点 ${s.id} 有改动标注但不是改版站（无原图、未标 data-revise）——补 section 的 data-revise 或原图截图`);
+  }
+  /* 有标注但缺常驻开关：评审只能逐条 hover，扫不到全貌 */
+  if (markNums.size && !/data-pd-changes(?=[\s=>])/.test(block)) {
+    warn(`站点 ${s.id} 有改动标注但标题行缺「✎ 改动」开关（data-pd-changes）——无法常驻查看全部改动`);
+  }
+  /* 改版站零改动标注的兜底提示：有原图但标了 copy 模式而实际改了东西 */
+  if (hasOrig && origMode === 'copy' && markNums.size) {
+    warn(`站点 ${s.id} 标了 data-orig-mode="copy"（复刻无改动）却挂有改动标注——二者语义冲突`);
+  }
+});
 
 /* ---------- W1/W2 原图按钮与原型本体 ---------- */
 console.log('▸ 原型完整性');

@@ -1731,18 +1731,39 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
   color: var(--primary-foreground); font-weight: 600;
 }
 
-/* ══════════ 原型 ↔ 功能概览 联动 + 修改点红框（评审脚手架） ══════════ */
-/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移 */
+/* ══════════ 原型 ↔ 功能概览 联动 + 改动标注（评审脚手架） ══════════ */
+/* --shot-mark（改动点红）是评审语义色——「红 = 这里改了」跨主题稳定，不随品牌换肤漂移。
+ * 改动标注三态靠形状区分，不依赖颜色：
+ *   add → 实线框 + 红底圆角方徽章「+N」；mod → 虚线框 + 红底圆徽章「N」；del → 点线框 + 白底红字徽章「−N」 */
 :root { --shot-mark: oklch(0.58 0.22 27); }
-/* 修改点标记：原型元素挂 data-change=<N 纯编号>，联动高亮时显示红虚线框和编号。
+/* 改动点标记：原型元素挂 data-change=<N 纯编号> + data-change-kind=<add|mod|del>（省略=mod）。
+ * 悬停说明条目时显示；开启「✎ 改动」后常驻显示（扫图即见全部改动点）。
  * 徽章走伪元素（不进 DOM，序列化零残留）；挂点元素须保证 position 非 static（生成规范控制）。 */
 .pd-proto-body .macos-window [data-change].is-highlight,
-.pd-proto-body .mobile-frame [data-change].is-highlight {
+.pd-proto-body .mobile-frame [data-change].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change] {
   outline: 2px dashed var(--shot-mark);
   outline-offset: 3px;
 }
+/* 新增：实线框更醒目（本次新长出来的东西） */
+.pd-proto-body .macos-window [data-change][data-change-kind="add"].is-highlight,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="add"].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="add"],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="add"] {
+  outline-style: solid;
+}
+/* 删除：点线框 + 灰化提示「这里的东西被拿掉了」 */
+.pd-proto-body .macos-window [data-change][data-change-kind="del"].is-highlight,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="del"].is-highlight,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="del"],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="del"] {
+  outline-style: dotted;
+}
 .pd-proto-body .macos-window [data-change].is-highlight::before,
-.pd-proto-body .mobile-frame [data-change].is-highlight::before {
+.pd-proto-body .mobile-frame [data-change].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change]::before {
   content: attr(data-change);
   position: absolute; top: -20px; left: -11px;
   min-width: 22px; height: 22px; padding: 0 4px;
@@ -1752,6 +1773,34 @@ body.pd-flows-on .pd-proto-body .mobile-frame [data-goto] {
   display: flex; align-items: center; justify-content: center;
   box-shadow: 0 1px 4px color-mix(in oklch, var(--shot-mark) 45%, transparent);
   z-index: 7; pointer-events: none; white-space: nowrap;
+}
+/* 常驻模式：元素自身可能是 overflow 容器（侧栏/表格/滚动区），outline 与上方徽章会被裁掉，
+ * 因此改「内描边 + 徽章落在元素内左上」——牺牲一点内容边缘，换扫图时框一定看得见 */
+body.pd-changes-on .pd-proto-body .macos-window [data-change],
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change] {
+  box-shadow: inset 0 0 0 2px var(--shot-mark);
+}
+body.pd-changes-on .pd-proto-body .macos-window [data-change]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change]::before {
+  top: -6px; left: -6px;
+}
+/* 新增徽章：+N，方一点，和「修改」的圆徽章一眼分开 */
+.pd-proto-body .macos-window [data-change][data-change-kind="add"].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="add"].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="add"]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="add"]::before {
+  content: "+" attr(data-change);
+  border-radius: 6px;
+}
+/* 删除徽章：−N，白底红字红描边（空心＝消失） */
+.pd-proto-body .macos-window [data-change][data-change-kind="del"].is-highlight::before,
+.pd-proto-body .mobile-frame [data-change][data-change-kind="del"].is-highlight::before,
+body.pd-changes-on .pd-proto-body .macos-window [data-change][data-change-kind="del"]::before,
+body.pd-changes-on .pd-proto-body .mobile-frame [data-change][data-change-kind="del"]::before {
+  content: "−" attr(data-change);
+  background: var(--background);
+  color: var(--shot-mark);
+  box-shadow: inset 0 0 0 1.5px var(--shot-mark);
 }
 /* 通用组件标记：原型元素挂 data-comp="<key>"，hover 与右侧说明条目双向高亮 */
 .pd-proto-body .macos-window [data-comp], .pd-proto-body .mobile-frame [data-comp] { cursor: default; }
@@ -8653,6 +8702,29 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     });
   }
 
+  /* ════════════════ 6c. 改动标注常驻模式（✎ 改动） ════════════════ */
+  /* 默认只在悬停说明条目时显红框；评审要「一眼看全哪些是新增/修改」时点标题行「✎ 改动」，
+   * body 挂 pd-changes-on 让本站全部 [data-change] 常驻显示（三态徽章见 app-layout.css）。
+   * 状态跨站同步；无改动标记的站隐藏按钮（不留死开关）。 */
+  function setupChangeMarks() {
+    var btns = $all('[data-pd-changes]');
+    if (!btns.length) return;
+    btns.forEach(function (btn) {
+      var body = btn.closest('.pd-proto-body');
+      var hasMarks = body ? !!$('[data-change]', body) : !!$('[data-change]');
+      if (!hasMarks) { btn.hidden = true; return; }
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', function () {
+        var on = document.body.classList.toggle('pd-changes-on');
+        btns.forEach(function (b) {
+          if (b.hidden) return;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+      });
+    });
+  }
+
   /* ════════════════ 7. 原图浮层 ════════════════ */
   function setupOrigShots() {
     $all('.pd-proto-body').forEach(function (body) {
@@ -9070,7 +9142,12 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     $all('.pd-side-toggle', clone).forEach(function (b) { b.innerHTML = ''; });
     var cloneBody = $('body', clone) || clone;
     cloneBody.classList.remove('pd-flows-on');
+    cloneBody.classList.remove('pd-changes-on');
     $all('[data-pd-flows]', clone).forEach(function (b) {
+      b.classList.remove('on');
+      b.setAttribute('aria-pressed', 'false');
+    });
+    $all('[data-pd-changes]', clone).forEach(function (b) {
       b.classList.remove('on');
       b.setAttribute('aria-pressed', 'false');
     });
@@ -9580,6 +9657,7 @@ hit the Shift key to toggle random insertion of spaces.`),r(),document.body.addE
     setupPrototypeScrolling();
     setupFlowGoto();
     setupDocLink();
+    setupChangeMarks();
     setupSidePanels();
     setupGraphZoomShell();
     setupOrigShots();

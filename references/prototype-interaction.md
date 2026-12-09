@@ -70,14 +70,17 @@
 | 写法 | 挂在哪 | 含义 |
 |---|---|---|
 | `data-comp="<key>"` | 原型元素（通用组件标记） | hover 高亮同页功能概览条目；命名建议：区块=业务名、按钮=`btn-<动词>`、字段=`field-<名>` |
-| `data-change="<N>"` | 原型元素（**改版修改点**，有原图的站才用） | 悬停对应说明时显示红色虚线框和编号；N 从 1 按阅读顺序递增 |
-| `data-target="<key>"` | 功能概览 li | hover 高亮原型内挂点；修改点条目写 `change-<N>`；多对一逗号分隔 |
+| `data-change="<N>"` | 原型元素（**改动点**，改版站必挂） | 悬停对应说明时显示红框和编号；N 站内按阅读顺序递增 |
+| `data-change-kind="add\|mod\|del"` | 与 data-change 同元素 | 新增/修改（默认）/删除，决定徽章 `+N` / `N` / `−N` 与框线（实线/虚线/点线） |
+| `data-target="<key>"` | 功能概览 li | hover 高亮原型内挂点；改动点条目写 `change-<N>`；多对一逗号分隔 |
+| `data-pd-changes` | section 标题行按钮 | 「✎ 改动」开关：本站改动标注常驻显示/隐藏；无 data-change 的站运行时自动隐藏 |
 
+- **常驻与按需两级呈现**：默认只在悬停说明条目时显示红框；开启「✎ 改动」后 `body.pd-changes-on` 让本站全部改动点常驻，扫图即见全貌。常驻用内描边（`box-shadow: inset`），避免被 overflow 容器裁掉
 - **视觉键分离**：红框 = outline dashed（评审语义固定色）；联动高亮 = box-shadow 外发光（主色）；编辑态 = outline dashed primary——三者互不覆盖
-- 修改点挂点元素若 position 为 static，运行时自动补 `relative`（徽章定位需要；已定位元素不动）
+- 改动点挂点元素若 position 为 static，运行时自动补 `relative`（徽章定位需要；已定位元素不动）
 - `data-comp` / `data-change` / `data-goto` 元素内的文本都可双击编辑
-- 红框在新图上按需显示，原图浮层展示截图。功能概览用「改动 N · {元素}」说明现状与本次变化
-- 交付研发时 `data-comp` / `data-change` / `data-target` 均为评审脚手架，整套丢弃不进生产代码
+- 功能概览用「改动 N · 新增/修改/删除 {元素}：现状 → 本次」说明变化；编号与挂点一一对应，站内 1..N 连续（validate.js E16 拦截漏标与跳号）
+- 交付研发时 `data-comp` / `data-change` / `data-change-kind` / `data-target` 均为评审脚手架，整套丢弃不进生产代码
 
 ## 元素编辑（每张图的元素都能改文字并保存）
 
