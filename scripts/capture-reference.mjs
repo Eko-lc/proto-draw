@@ -12,11 +12,12 @@ import { createCdpConnection } from './vendor/cdp-connection.mjs';
 const USAGE = `用法（Node.js 22+）
   # --out 必须落在 {workdir}/{slug}/screenshots/（slug 用中文需求名）
   node capture-reference.mjs capture --url URL --out "~/work/门店请货单/screenshots/list.png"
-  node capture-reference.mjs session [--cdp URL | --browser-data DIR | --chrome PATH]
-  node capture-reference.mjs tabs [--cdp URL | --browser-data DIR]
+  node capture-reference.mjs session [--browser chrome|edge]
+  node capture-reference.mjs tabs [--cdp URL | --browser-data DIR | --browser NAME]
   node capture-reference.mjs capture --cdp http://127.0.0.1:9333 --target ID --out "~/work/门店请货单/screenshots/dialog.jpg"
 
 通用选项
+  --browser NAME        chrome（默认）或 edge，取该浏览器已登记的取材代理
   --cdp URL            共享代理的本机 HTTP 或 browser WebSocket 地址
   --browser-data DIR   已授权调试的 Chromium 用户数据目录（含 DevToolsActivePort）
   --wait-for SELECTOR  等待目标状态可见，默认等待窗口 15 秒
@@ -29,14 +30,15 @@ const USAGE = `用法（Node.js 22+）
   --click SELECTOR      点击一个已确认可安全预览的可见控件，再等待 --wait-for
   --scroll-to SELECTOR  滚动到指定区域再取材
 
-浏览器未显式指定时优先使用已启动的默认 cdp-share（9333）。
+浏览器未显式指定时按登记的 chrome 端口取材（默认 9333），其次尝试默认 cdp-share。
+代理需先用 scripts/cdp-share.mjs start --browser chrome|edge 启动。
 session 从 stdin 逐行读取 capture 参数的 JSON 数组，共用浏览器，EOF 结束会话。
 `;
 
 const SHARE_PORT = 9333;
 const BROWSER_WS_PATH = /^\/devtools\/browser(?:\/[\w-]+)?$/;
 const options = Object.fromEntries(
-  ['url', 'out', 'cdp', 'browser-data', 'target', 'wait-for', 'width', 'height', 'chrome', 'click', 'scroll-to']
+  ['url', 'out', 'cdp', 'browser-data', 'browser', 'target', 'wait-for', 'width', 'height', 'chrome', 'click', 'scroll-to']
     .map(name => [name, { type: 'string' }]),
 );
 options.select = { type: 'string', multiple: true };
@@ -61,19 +63,23 @@ function httpUrl(raw) {
 function parseCommand([command, ...args], inSession = false) {
   const { values } = parseArgs({ args, options });
   const browserData = values['browser-data'] && resolve(values['browser-data']);
-  const browser = { browserData, chrome: values.chrome, cdp: values.cdp };
-  const browserOptions = ['cdp', 'browser-data', 'chrome'].filter(name => name in values);
-  if (browserOptions.length > 1) throw new Error('--cdp、--browser-data 和 --chrome 只能选一个');
+  const browserName = values.browser;
+  if (browserName && !['chrome', 'edge'].includes(browserName)) {
+    throw new Error('--browser 只支持 chrome 或 edge');
+  }
+  const browser = { browserData, chrome: values.chrome, cdp: values.cdp, browserName };
+  const browserOptions = ['cdp', 'browser-data', 'browser', 'chrome'].filter(name => name in values);
+  if (browserOptions.length > 1) throw new Error('--cdp、--browser-data、--browser 和 --chrome 只能选一个');
   if (inSession && browserOptions.length) throw new Error('请将浏览器选项传给 session 命令');
   if (command === 'tabs') {
     if (values.chrome || Object.keys(values).length !== browserOptions.length) {
-      throw new Error('tabs 仅接受 --cdp URL 或 --browser-data DIR');
+      throw new Error('tabs 仅接受 --cdp URL、--browser-data DIR 或 --browser NAME');
     }
     return { command, ...browser };
   }
   if (command === 'session') {
     if (Object.keys(values).length !== browserOptions.length) {
-      throw new Error('session 仅接受 --cdp、--browser-data 或 --chrome');
+      throw new Error('session 仅接受 --cdp、--browser-data、--browser 或 --chrome');
     }
     return { command, ...browser };
   }
@@ -108,13 +114,27 @@ function parseCommand([command, ...args], inSession = false) {
   };
 }
 
+function shareDir() {
+  return process.env.CDP_SHARE_HOME || join(homedir(), '.cdp-share');
+}
+
 async function shareState(port) {
-  const dir = process.env.CDP_SHARE_HOME || join(homedir(), '.cdp-share');
   try {
-    return JSON.parse(await readFile(join(dir, `${port}.json`), 'utf8'));
+    return JSON.parse(await readFile(join(shareDir(), `${port}.json`), 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw new Error(`无法读取 cdp-share 在端口 ${port} 的本机状态`);
+  }
+}
+
+/** 读取 cdp-share.mjs 维护的浏览器→端口登记表，端口可随时改。 */
+async function registeredPort(browser) {
+  try {
+    const raw = JSON.parse(await readFile(join(shareDir(), 'browsers.json'), 'utf8'));
+    const port = Number(raw?.[browser]);
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
+  } catch {
+    return null;
   }
 }
 
@@ -133,12 +153,39 @@ async function selectBrowser(settings) {
   const configured = settings.cdp ?? process.env.PROTO_DRAW_CDP_URL;
   if (configured !== undefined) {
     settings.cdp = localCdpUrl(configured);
-  } else if (await shareState(SHARE_PORT)) {
-    settings.cdp = new URL(`http://127.0.0.1:${SHARE_PORT}`);
+    return;
   }
-  if (!settings.cdp && (settings.command === 'tabs' || settings.target)) {
-    throw new Error('请启动 cdp-share，或用 --cdp / --browser-data 指定已运行的浏览器连接');
+
+  const name = settings.browserName;
+  const candidates = [];
+  if (name) {
+    const port = await registeredPort(name);
+    if (!port) {
+      throw new Error(`${name === 'edge' ? 'Edge' : 'Chrome'} 没有已登记的取材代理。先启动：\n` +
+        `  node scripts/cdp-share.mjs start --browser ${name}`);
+    }
+    candidates.push(port);
+  } else {
+    // 未指定浏览器：按登记的 chrome、edge 顺序，再回落到默认 9333。
+    const registered = [];
+    for (const browser of ['chrome', 'edge']) {
+      const port = await registeredPort(browser);
+      if (port) registered.push(port);
+    }
+    candidates.push(...registered);
+    if (!registered.includes(SHARE_PORT)) candidates.push(SHARE_PORT);
   }
+  for (const port of candidates) {
+    if (await shareState(port)) {
+      settings.cdp = new URL(`http://127.0.0.1:${port}`);
+      return;
+    }
+  }
+
+  if (name || settings.command === 'tabs' || settings.target) {
+    throw new Error('没有可用的取材代理。先运行：\n  node scripts/cdp-share.mjs start --browser chrome|edge');
+  }
+  console.warn('没有登记在案的取材代理，改用临时 Chromium：产物不带登录态，登录后的页面请先启动代理。');
 }
 
 async function proxyWebSocket(endpoint, signal) {
@@ -186,7 +233,14 @@ async function chromiumBinary(explicitPath) {
   const mac = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'];
   const linux = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
-  const defaults = { darwin: mac, linux }[process.platform] ?? [];
+  const win = [
+    join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    join(process.env.LOCALAPPDATA ?? '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    join(process.env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+  ];
+  const defaults = { darwin: mac, win32: win, linux }[process.platform] ?? [];
   for (const path of explicitPath ? [resolve(explicitPath)] : defaults) {
     try { await access(path); return path; } catch { /* 继续检查下一个安装位置。 */ }
   }

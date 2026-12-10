@@ -61,6 +61,7 @@ proto-draw/
 ├── scripts/
 │   ├── validate.js             # 静态校验（E1–E15 / W1–W4）
 │   ├── capture-reference.mjs    # CDP 取材：截图 + 元素布局/字体/颜色
+│   ├── cdp-share.mjs           # 取材代理启停：Chrome / Edge 按需启动、端口登记、stop
 │   └── vendor/cdp-connection.mjs
 ├── references/                 # 按需加载的细则（PRD 骨架、页面骨架、分支流程…）
 └── example/
@@ -154,23 +155,33 @@ node "$SKILL/assets/inject-assets.mjs" "$SLUG"          # 递归所有 .html
 
 ### 4.3 从现有网页取材
 
-复用日常 Chrome 的登录态，先起共享代理（只需批准一次）：
+先在浏览器里打开一次远程调试开关（两个浏览器各自独立，只需一次）：Chrome 用 `chrome://inspect/#remote-debugging`，Edge 用 `edge://inspect/#remote-debugging`。然后按需启动代理：
 
 ```bash
-npx --yes cdp-share@0.2.1 start --port 9333 --token auto
+# Chrome（默认端口 9333）；已在跑会提示「已运行，不用重复启动」
+node "$SKILL/scripts/cdp-share.mjs" start --browser chrome
+# Edge（默认端口 9334），端口可随时改
+node "$SKILL/scripts/cdp-share.mjs" start --browser edge --port 9400
 
+node "$SKILL/scripts/cdp-share.mjs" status          # 看登记与探活结果
+node "$SKILL/scripts/cdp-share.mjs" stop --browser chrome   # 或 --port N / --all
+```
+
+```bash
 # 单张截图
 node "$SKILL/scripts/capture-reference.mjs" capture \
-  --url "https://orders.example/list" \
+  --browser chrome --url "https://orders.example/list" \
   --out "$SLUG/screenshots/list.jpg"
 
-# 连续多步：从 stdin 逐行发 JSON，共用同一个标签页
+# 连续多步：从 stdin 逐行发 JSON，共用同一个标签页（全程只建一条连接）
 # --out 必须是绝对路径且父目录名为 screenshots
-node "$SKILL/scripts/capture-reference.mjs" session
+node "$SKILL/scripts/capture-reference.mjs" session --browser chrome
 ["--url","https://orders.example/list","--click",".open-filters","--wait-for","[role=dialog]","--out","/Users/me/work/门店请货单/screenshots/filters.jpg"]
 ```
 
 `--select 'dialog, dialog button'` 可额外抓取元素的边界、字体、颜色与控件状态，用来对齐现有设计规范。取材产物只作设计参考，默认不整页复刻。
+
+授权弹框按「新建连接」计数，不是按「一次取材」：所以同一任务的多步取材必须并进一次 `session`，代理也要在两轮取材之间保持运行。这是浏览器的安全基线，客户端无法绕过。
 
 ### 4.4 直接看示例
 
@@ -274,7 +285,12 @@ validate.js（0 错误门禁）──────────┘
 | 网页工具改到了左栏/PRD | 选中的不是原型窗口 | 工具只接受 `.macos-window` / `.mobile-frame` 内的元素；先切到原型站 |
 | 换主题后 mermaid 颜色不对 | mermaid 取色器不认 `oklch` / `color-mix` | 运行时已做 rgb 回落；自定义 `classDef` 写死颜色会不跟随（W3 提示），改 `theme.css` 变量 |
 | 离线打开字体变样 | 主题里 `@import` 了 Google Fonts | 交付前确认字体在本地可用，或改用随包字体栈 |
-| `capture` 连不上浏览器 | 代理未起 / 未批准 / Chrome 重启 | `npx cdp-share@0.2.1 status --port 9333`；必要时重启代理并在 Chrome 点一次「允许」；`--cdp` 可显式指定地址 |
+| `capture` 连不上浏览器 | 代理未起 / 未批准 / 浏览器重启 | `node scripts/cdp-share.mjs status`；必要时 `start --browser chrome|edge` 并在浏览器点一次「允许」 |
+| 反复弹「允许调试」框 | 每条命令新建一条调试连接，授权按连接判定 | 同一任务并入一次 `session`，代理在两轮取材之间不要停；autoConnect 不自动重连，浏览器重启后需重新 start 再批准一次 |
+| Edge 每条命令都弹框且无法记住 | Edge 对每个新 DevTools 连接都弹，没有「记住」机制 | 走 `edge://inspect/#remote-debugging` 开关加 `start --browser edge`，一轮采集进一个 `session`；不要用 `--browser-data` 指向日常 profile |
+| 端口 9333 被占用 | 上一个代理没关，或别的程序占了 | `status` 看归属；用 `--port` 换端口，或先 `stop --port 9333` |
+| Windows 上找不到浏览器 | 早期版本没覆盖 Windows 安装路径 | 已支持 `Program Files` / `LOCALAPPDATA` 下的 `chrome.exe` 与 `msedge.exe`；仍找不到用 `--chrome` 指定完整路径 |
+| 截图偶发 `Page.captureScreenshot` 超时 | 页面瞬时繁忙，单条命令 8 秒超时 | 重跑同一 `session`；持续出现先用 `--wait-for` 等目标元素可见再截 |
 | `capture` 报 Node 版本不支持 | Node < 22 | 升级 Node；或改用 `--chrome` 临时 Chromium 路径 |
 | 取材页面是登录后的 | 用了临时 Chromium，没有登录态 | 走 cdp-share 复用日常 Chrome 的已授权标签页 |
 | `git diff` 一大片 | 注入块整体重写 | 属预期；审查时只看标记块之外的手写部分 |

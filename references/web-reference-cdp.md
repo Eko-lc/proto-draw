@@ -23,7 +23,7 @@ mkdir -p "$WORKDIR/$SLUG/screenshots"
 
 ### 同一任务连续取材
 
-同一任务需要采集多个视口、状态或链接时，用一次 `session` 串行完成。默认优先使用已启动的 `cdp-share`。可用 `--cdp URL` 显式指定代理。使用临时 Chromium 时，它会在会话结束时关闭。macOS 和 Linux 会尝试常用可执行文件路径，也可用 `--chrome` 显式选择临时 Chromium。
+同一任务需要采集多个视口、状态或链接时，**必须**用一次 `session` 串行完成，不要拆成多次独立的 `capture` 命令。浏览器的调试授权按「一条新建连接」判定，每条独立 `capture` 都是一条新连接，都会触发一次「允许调试」确认；`session` 全程只建一条。会话启动时用 `--browser chrome|edge` 选定浏览器，未指定则取第一个可用代理。可用 `--cdp URL` 显式指定代理。使用临时 Chromium 时，它会在会话结束时关闭。macOS、Windows 和 Linux 都会尝试常用可执行文件路径，也可用 `--chrome` 显式选择临时 Chromium。
 
 ```bash
 node "$SKILL/scripts/capture-reference.mjs" session
@@ -39,28 +39,62 @@ node "$SKILL/scripts/capture-reference.mjs" session
 
 仅采集一张公开网页截图时，可用 `capture --url URL --out FILE` 单次运行。复用已存在的标签页时默认沿用当前视口。`--mobile` 可切到 390×844，`--width` 与 `--height` 可指定尺寸。`--select` 可重复，每组最多保留 50 个可见元素，布局 JSON 采集主文档。用 `--wait-for` 等待目标状态，长页用 `--scroll-to` 定位。已确认是预览动作时可加 `--click`，命令会激活目标标签页并执行点击。可继续读取同一标签页内的多步状态。
 
-### 通过 cdp-share 复用日常 Chrome
+### 按需启动取材代理（Chrome / Edge）
 
-在正在使用的 Chrome 打开 `chrome://inspect/#remote-debugging`，开启远程调试。启动代理，由代理发起首次浏览器连接，然后在 Chrome 点击一次「允许」。`cdp-share` 读取 `DevToolsActivePort` 找到调试地址，并在本机 `127.0.0.1:9333` 为客户端提供共享端点。[Chrome 连接说明](https://developer.chrome.com/docs/devtools/agents/get-started/configuration/) · [cdp-share](https://github.com/Tthanh2k6/cdp-share)
+Chrome 和 Edge 各自有一个独立的远程调试开关，都要在地址栏打开并勾选允许：
+
+| 浏览器 | 开关地址 | 默认代理端口 |
+|---|---|---|
+| Chrome | `chrome://inspect/#remote-debugging` | 9333 |
+| Edge | `edge://inspect/#remote-debugging` | 9334 |
+
+代理按需启动，用完关掉，不注册开机常驻。`scripts/cdp-share.mjs` 负责探测端口、识别是否已运行、把日志落到 `~/.cdp-share/<port>.log`：
 
 ```bash
-npx --yes cdp-share@0.2.1 start --port 9333 --token auto
+# 启动 Chrome 代理；已在跑会直接提示「已运行，不用重复启动」
+node "$SKILL/scripts/cdp-share.mjs" start --browser chrome
+# Edge 同理，默认端口 9334；端口可随时改，登记表会跟着更新
+node "$SKILL/scripts/cdp-share.mjs" start --browser edge --port 9400
+
+node "$SKILL/scripts/cdp-share.mjs" status              # 列出登记的浏览器与探活结果
+node "$SKILL/scripts/cdp-share.mjs" stop --browser edge # 或 --port N / --all
 ```
 
-上游已经通过传统方式在 `9222` 提供 `/json/version` 时，可在启动命令加 `--chrome http://127.0.0.1:9222`。先用 `status` 检查代理，多个任务沿用已运行的代理。只要代理与 Chrome 之间的连接仍在，后续客户端沿用同一次批准。Chrome 重启后重新启动代理，并批准新的连接。[cdp-share 启停说明](https://github.com/Tthanh2k6/cdp-share#quick-start)
+脚本从该浏览器的 `DevToolsActivePort` 读出带 GUID 的 WebSocket 地址再交给 `cdp-share`，因此 Chrome 144+ 的 autoConnect 模式可以直接用，不需要额外的端口参数。启动时若浏览器弹出「允许远程调试」，点一次即可；这条批准由代理持有，后续客户端复用。
+
+取材时用 `--browser` 指定浏览器，未指定则按登记的 chrome、edge 顺序取第一个可用代理：
 
 ```bash
-npx --yes cdp-share@0.2.1 status --port 9333
-node "$SKILL/scripts/capture-reference.mjs" tabs
 # OUT={workdir}/{slug}，slug 为中文需求名（如 ~/work/门店请货单）
+node "$SKILL/scripts/capture-reference.mjs" tabs --browser chrome
 node "$SKILL/scripts/capture-reference.mjs" capture \
-  --cdp http://127.0.0.1:9333 --target "$TAB_ID" \
+  --browser chrome --target "$TAB_ID" \
   --select 'dialog, dialog button' --out "$OUT/screenshots/order-dialog.jpg"
 ```
 
-`proto-draw` 从 cdp-share 本机状态文件读取令牌。`--cdp` 接受本机 HTTP 地址或浏览器 WebSocket 地址，也可设置 `PROTO_DRAW_CDP_URL`。自管令牌可以通过 `PROTO_DRAW_CDP_TOKEN` 传入。使用 `--token auto` 时，Playwright 的 `chromium.connectOverCDP`、Puppeteer 的 `browserWSEndpoint` 和其他 Agent 都可连接代理提供的带令牌 WebSocket。通过 HTTP 发现端点的客户端需用令牌访问 `/json/version`，可通过 `Authorization: Bearer` 传入。将令牌留在本机进程和配置中。[cdp-share 客户端连接方式](https://github.com/Tthanh2k6/cdp-share#connecting-clients)
+`proto-draw` 从 `~/.cdp-share/` 读取登记表与令牌。也可以用 `--cdp` 传本机 HTTP 或浏览器 WebSocket 地址，或设置 `PROTO_DRAW_CDP_URL`；自管令牌用 `PROTO_DRAW_CDP_TOKEN`。用 `--token auto` 时，Playwright 的 `chromium.connectOverCDP`、Puppeteer 的 `browserWSEndpoint` 和其他 Agent 都能连代理提供的带令牌 WebSocket，走 HTTP 发现端点的客户端用 `Authorization: Bearer` 访问 `/json/version`。[cdp-share 客户端连接方式](https://github.com/Tthanh2k6/cdp-share#connecting-clients)
 
-用 `--target` 读取指定标签的当前状态，或用 `--url` 沿用同域标签页。`capture` 和 `session` 结束后，代理以及日常 Chrome 的标签页仍保持运行。使用样例或脱敏页面取材，避免将凭据、个人信息或真实业务记录带进交付。
+用 `--target` 读取指定标签的当前状态，或用 `--url` 沿用同域标签页。`capture` 和 `session` 结束后，代理以及浏览器标签页仍保持运行。使用样例或脱敏页面取材，避免将凭据、个人信息或真实业务记录带进交付。
+
+### 授权弹框与不可绕过的边界
+
+浏览器把「允许调试」的判定挂在**新建的调试连接**上，不在「一次取材」上，并且 Chrome 144+ 的 autoConnect 模式与 Edge 都不提供「记住此选择」。这是浏览器的安全基线，客户端侧没有任何配置能消除。因此：
+
+- 一条已被批准的连接只能靠常驻进程持有。代理在两轮取材之间保持运行，不要每采集一张图就起停一次；用完整个任务再 `stop`。
+- autoConnect 模式下代理**不自动重连**（重连就要再弹一次框）。浏览器重启、系统睡眠唤醒或代理重启后，重新 `start` 并再点一次「允许」。
+- 代理未启动时 `capture --url` 会退到临时 Chromium 并打印警告，产物不带登录态。取材前用 `status` 确认显示「已连接」。
+- **禁止**把 `--browser-data` 指向日常 Chrome / Edge 的用户数据目录：这是弹框放大器，每条命令一次确认，Edge 更无法记忆。
+- Edge 和 Chrome 一样走 `edge://inspect/#remote-debugging`，共用日常 profile，**不需要另建专用 profile**，授权频率与 Chrome 相同。
+- 只有在「连每个连接周期一次授权都不能接受」时，才考虑专用 profile 加固定端口启动。该路径完全不弹框，代价是那个 profile 需要重新登录一次待取材站点：
+
+```bash
+"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" \
+  --remote-debugging-port=9223 --user-data-dir="$HOME/.edge-agent-profile"
+# 走传统端口方式，不弹授权框；日常登录态不在这个 profile 里
+node "$SKILL/scripts/capture-reference.mjs" tabs --cdp http://127.0.0.1:9223
+```
+
+`Page.captureScreenshot` 在瞬时繁忙的页面上偶发 8 秒超时，重跑同一 `session` 即可；连续复现时先用 `--wait-for` 等到目标元素可见再截图。
 
 ### 直连已经授权的 Chromium
 
