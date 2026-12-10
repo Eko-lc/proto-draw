@@ -17,9 +17,16 @@ SLUG=门店请货单                      # 中文需求名
 mkdir -p "$WORKDIR/$SLUG/screenshots"
 ```
 
-## 沿用同域标签页
+## 取材不打扰用户正在操作的浏览器
 
-`capture-reference.mjs` 使用 Node.js 22+。`--url` 优先采用已打开的同一地址，保留页面与已展开的状态。同域链接尚未打开时，沿用同域标签页进行导航。同范围内有多个候选时优先选择带焦点的标签页，随后选择可见标签页。浏览器里没有同域网页时才新建标签页。输出中的「标签页」可用于 `--target` 直接读取当前状态。
+`capture-reference.mjs` 使用 Node.js 22+。取材在**自己创建的标签页**里进行：优先创建不出现在标签栏的隐藏标签页（`Target.createTarget` 的 `hidden` 参数），浏览器不接受时逐级降级为后台标签页。会话结束时这些标签页全部关闭，用户原有的标签页一个都不动。
+
+- **不会复用也不会导航用户已打开的页面。** 需要取材用户正在看的某个页面时，用 `--target` 显式指定——那是明确的接手动作，不是自动行为。
+- 同一 `session` 内重复采集同一地址时，复用本会话刚创建的那个标签页，保留页面已展开的状态。
+- 有 `--click` 或 `--scroll-to` 时不复用任何已有标签页，因为这类动作会改动页面状态。
+- 输出中的「标签页」可用于后续 `--target`。
+
+这条策略是有意选择的：`no-focus` 模式下代理会用焦点模拟把每个页面伪装成「有焦点」，`document.hasFocus()` 与 `visibilityState` 都不可信，靠它们判断「用户是否正在用这个标签」并不可靠。默认不复用，行为就永远可预测。
 
 ### 同一任务连续取材
 
@@ -37,7 +44,7 @@ node "$SKILL/scripts/capture-reference.mjs" session
 ["--url","https://orders.example/details","--wait-for","main","--out","/Users/me/work/门店请货单/screenshots/details.jpg"]
 ```
 
-仅采集一张公开网页截图时，可用 `capture --url URL --out FILE` 单次运行。复用已存在的标签页时默认沿用当前视口。`--mobile` 可切到 390×844，`--width` 与 `--height` 可指定尺寸。`--select` 可重复，每组最多保留 50 个可见元素，布局 JSON 采集主文档。用 `--wait-for` 等待目标状态，长页用 `--scroll-to` 定位。已确认是预览动作时可加 `--click`，命令会激活目标标签页并执行点击。可继续读取同一标签页内的多步状态。
+仅采集一张公开网页截图时，可用 `capture --url URL --out FILE` 单次运行。`--mobile` 可切到 390×844，`--width` 与 `--height` 可指定尺寸。`--select` 可重复，每组最多保留 50 个可见元素，布局 JSON 采集主文档。用 `--wait-for` 等待目标状态，长页用 `--scroll-to` 定位。已确认是预览动作时可加 `--click`，点击在后台标签页内完成，不会激活窗口。可继续读取同一标签页内的多步状态。
 
 ### 按需启动取材代理（Chrome / Edge）
 
@@ -61,6 +68,8 @@ node "$SKILL/scripts/cdp-share.mjs" stop --browser edge # 或 --port N / --all
 ```
 
 脚本从该浏览器的 `DevToolsActivePort` 读出带 GUID 的 WebSocket 地址再交给 `cdp-share`，因此 Chrome 144+ 的 autoConnect 模式可以直接用，不需要额外的端口参数。启动时若浏览器弹出「允许远程调试」，点一次即可；这条批准由代理持有，后续客户端复用。
+
+代理**默认带 `--no-focus` 启动**：新建标签页强制后台、拦截 `Target.activateTarget` 与 `Page.bringToFront`、并开启焦点模拟让页面脚本照常运行。这样取材期间你的窗口不会被切到前台、焦点不会被夺走。确实需要让取材激活浏览器窗口时才加 `--focus`。注意这个参数只在启动时生效，改过代理设置后要 `stop` 再 `start`。
 
 取材时用 `--browser` 指定浏览器，未指定则按登记的 chrome、edge 顺序取第一个可用代理：
 

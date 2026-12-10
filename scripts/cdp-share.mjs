@@ -27,7 +27,7 @@ status 列出已登记的浏览器与端口，附实时探活结果
   --browser NAME   chrome（默认）或 edge
   --port N         覆盖默认端口（chrome 9333 / edge 9334），启动后记入登记表
   --timeout SEC    等待浏览器连接的超时，默认 120
-  --no-focus       让浏览器留在后台（透传给 cdp-share）
+  --focus          允许取材激活浏览器窗口（默认不激活，全程在后台标签页进行）
   --all            stop 时关闭全部已登记代理
 
 首次使用前，在目标浏览器地址栏打开对应开关并勾选允许：
@@ -40,6 +40,7 @@ const options = {
   port: { type: 'string' },
   timeout: { type: 'string' },
   all: { type: 'boolean' },
+  focus: { type: 'boolean' },
   'no-focus': { type: 'boolean' },
 };
 
@@ -230,7 +231,8 @@ async function cmdStart(flags) {
 
   const remote = `ws://127.0.0.1:${endpoint.port}${endpoint.path}`;
   const args = ['start', '--port', String(port), '--token', 'auto', '--chrome', remote];
-  if (flags['no-focus']) args.push('--no-focus');
+  // 默认不抢焦点：取材在后台标签页里完成，用户继续操作当前窗口不受影响。
+  if (!flags.focus) args.push('--no-focus');
 
   const timeoutSec = Number(flags.timeout ?? 120);
   console.log(`正在启动 ${displayName(browser)} 取材代理：端口 ${port}，来源 ${endpoint.dir}`);

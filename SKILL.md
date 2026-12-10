@@ -38,7 +38,7 @@ description: >
 
 ### 第 1 步：理解输入
 
-先确定谁要完成什么任务，以及怎样判断任务完成。有原网页时，优先沿用同域标签页，只查看能影响本次设计的页面或状态。需要浏览器登录态时，用 `scripts/cdp-share.mjs start --browser chrome|edge` 按需启动取材代理（Chrome 9333 / Edge 9334，端口可改），取材时用 `--browser` 选定浏览器，各次任务共用代理持有的连接、用完 `stop`。**同一任务的多步取材并入一次 `session`**，避免每条命令新建连接、反复触发浏览器调试授权；取材前先用 `status` 确认显示「已连接」，代理未启动时会退到无登录态的临时浏览器。浏览器侧的 `chrome://inspect/#remote-debugging` 和 `edge://inspect/#remote-debugging` 是两个独立开关，需分别开启一次。**取材前先定中文 slug 并建好 `{workdir}/{slug}/screenshots/`**，所有截图与布局 JSON 只落这里。将相关事实与设计决定写入 PRD。[CDP 取材流程](references/web-reference-cdp.md)
+先确定谁要完成什么任务，以及怎样判断任务完成。有原网页时，只查看能影响本次设计的页面或状态。需要浏览器登录态时，用 `scripts/cdp-share.mjs start --browser chrome|edge` 按需启动取材代理（Chrome 9333 / Edge 9334，端口可改，默认不抢焦点），取材时用 `--browser` 选定浏览器，各次任务共用代理持有的连接、用完 `stop`。**取材一律在自己创建的隐藏标签页里进行**，不复用也不导航用户已打开的页面；确实要看用户当前那个页面时才用 `--target` 显式指定。**同一任务的多步取材并入一次 `session`**，避免每条命令新建连接、反复触发浏览器调试授权；取材前先用 `status` 确认显示「已连接」，代理未启动时会退到无登录态的临时浏览器。浏览器侧的 `chrome://inspect/#remote-debugging` 和 `edge://inspect/#remote-debugging` 是两个独立开关，需分别开启一次。**取材前先定中文 slug 并建好 `{workdir}/{slug}/screenshots/`**，所有截图与布局 JSON 只落这里。将相关事实与设计决定写入 PRD。[CDP 取材流程](references/web-reference-cdp.md)
 
 **有原图或改既有功能页面时，先列改动清单再动笔**：逐个列出新增 / 修改 / 删除的元素（一个元素一条），作为 PRD 与图上标注的同一份底稿。漏项意味着评审看不到改动，等同于没画。
 

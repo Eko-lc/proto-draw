@@ -181,6 +181,8 @@ node "$SKILL/scripts/capture-reference.mjs" session --browser chrome
 
 `--select 'dialog, dialog button'` 可额外抓取元素的边界、字体、颜色与控件状态，用来对齐现有设计规范。取材产物只作设计参考，默认不整页复刻。
 
+取材全程在你**看不见的标签页**里进行：优先创建不出现在标签栏的隐藏标签页（`hidden`），浏览器不接受时降级为后台标签页，会话结束自动关掉，不会复用也不会导航你正在看的页面。代理默认带 `--no-focus` 启动，取材不会把窗口切到前台、不夺焦点。想取材你当前那个页面，用 `--target` 显式指定。
+
 授权弹框按「新建连接」计数，不是按「一次取材」：所以同一任务的多步取材必须并进一次 `session`，代理也要在两轮取材之间保持运行。这是浏览器的安全基线，客户端无法绕过。
 
 ### 4.4 直接看示例
@@ -290,6 +292,8 @@ validate.js（0 错误门禁）──────────┘
 | Edge 每条命令都弹框且无法记住 | Edge 对每个新 DevTools 连接都弹，没有「记住」机制 | 走 `edge://inspect/#remote-debugging` 开关加 `start --browser edge`，一轮采集进一个 `session`；不要用 `--browser-data` 指向日常 profile |
 | 端口 9333 被占用 | 上一个代理没关，或别的程序占了 | `status` 看归属；用 `--port` 换端口，或先 `stop --port 9333` |
 | Windows 上找不到浏览器 | 早期版本没覆盖 Windows 安装路径 | 已支持 `Program Files` / `LOCALAPPDATA` 下的 `chrome.exe` 与 `msedge.exe`；仍找不到用 `--chrome` 指定完整路径 |
+| 取材时凭空冒出标签页 / 窗口被切到前台 | 早期版本复用同域标签页并激活目标页 | 现已改为自建隐藏标签页 + 代理默认 `--no-focus`；需重启代理生效。取材你当前页面用 `--target` 显式指定 |
+| 取材后浏览器多出页面 | 会话结束时未关闭自建标签页 | 现已自动 `closeTarget`；残留多为旧的采集进程，手动关闭即可 |
 | 截图偶发 `Page.captureScreenshot` 超时 | 页面瞬时繁忙，单条命令 8 秒超时 | 重跑同一 `session`；持续出现先用 `--wait-for` 等目标元素可见再截 |
 | `capture` 报 Node 版本不支持 | Node < 22 | 升级 Node；或改用 `--chrome` 临时 Chromium 路径 |
 | 取材页面是登录后的 | 用了临时 Chromium，没有登录态 | 走 cdp-share 复用日常 Chrome 的已授权标签页 |

@@ -32,6 +32,8 @@ const USAGE = `用法（Node.js 22+）
 
 浏览器未显式指定时按登记的 chrome 端口取材（默认 9333），其次尝试默认 cdp-share。
 代理需先用 scripts/cdp-share.mjs start --browser chrome|edge 启动。
+取材在不可见的后台标签页里进行，不抢当前窗口焦点，采集结束自动关闭自建标签页；
+用户正在前台查看的标签页不会被复用或导航。
 session 从 stdin 逐行读取 capture 参数的 JSON 数组，共用浏览器，EOF 结束会话。
 `;
 
@@ -387,41 +389,54 @@ function detach(send, sessionId) {
   return send('Target.detachFromTarget', { sessionId }).catch(() => {});
 }
 
-async function reusableTab(requestedUrl, send) {
-  const sameHost = (await webTargets(send)).filter(tab => tab.url.hostname === requestedUrl.hostname);
-  const exact = sameHost.filter(tab => tab.url.href === requestedUrl.href);
-  const candidates = exact.length ? exact : sameHost;
-  if (candidates.length < 2) return candidates[0];
-
-  // CDP 的 TargetInfo 无活动状态。仅在同域候选有歧义时比较焦点和可见性。
-  let visible;
-  for (const candidate of candidates) {
-    const attachment = await attach(send, candidate.id).catch(() => null);
-    if (!attachment) continue;
-    try {
-      const response = await send('Runtime.evaluate', {
-        expression: 'document.hasFocus() ? "focused" : document.visibilityState', returnByValue: true,
-      }, attachment.sessionId);
-      if (response.result.value === 'focused') return candidate;
-      if (response.result.value === 'visible') visible ??= candidate;
-    } catch { /* 标签可能在探测期间被关掉。 */ }
-    finally { await detach(send, attachment.sessionId); }
+/**
+ * 只在本次会话自建的标签页里复用，绝不碰用户原有的标签页。
+ * 代理在 no-focus 模式下会用 focus emulation 把每个页面伪装成「有焦点」，
+ * 可见性判据因此不可信；这里改为按会话内的导航记录匹配，行为可预测。
+ * 需要取材用户已打开的页面时，用 --target 显式指定。
+ */
+function reusableOwnedTarget(owned, requestedUrl) {
+  for (const [targetId, url] of owned) {
+    if (url === requestedUrl.href) return targetId;
   }
-  return visible ?? candidates[0];
+  return null;
 }
 
-async function capture(settings, send, signal, managedViewports) {
+/** 创建取材专用的标签页：优先不可见于标签栏，逐级降级到后台标签页。 */
+async function createIsolatedTarget(send) {
+  const attempts = [{ hidden: true }, { background: true, focus: false }, { background: true }];
+  for (const params of attempts) {
+    try {
+      const { targetId } = await send('Target.createTarget', { url: 'about:blank', ...params });
+      return targetId;
+    } catch { /* 该参数组合不被当前浏览器接受，试下一种。 */ }
+  }
+  throw new Error('无法创建取材标签页');
+}
+
+/** 关闭本次会话自己创建的标签页；用户原有的标签页一个都不动。 */
+async function releaseTargets(send, owned) {
+  for (const targetId of owned.keys()) {
+    await send('Target.closeTarget', { targetId }).catch(() => {});
+  }
+  owned.clear();
+}
+
+async function capture(settings, send, signal, context) {
+  const { viewports: managedViewports, owned: ownedTargets } = context;
   let targetId = settings.target;
   if (targetId) {
     const { targetInfo } = await send('Target.getTargetInfo', { targetId });
     if (targetInfo.type !== 'page' || targetInfo.subtype || !httpUrl(targetInfo.url)) {
       throw new Error('--target 必须指向 HTTP(S) 网页标签');
     }
-  } else {
-    targetId = (await reusableTab(settings.url, send))?.id;
+  } else if (settings.url && !settings.click && !settings.scrollTo) {
+    // 点击和滚动会改动页面状态，这类取材一律新建目标。
+    targetId = reusableOwnedTarget(ownedTargets, settings.url);
   }
   if (!targetId) {
-    ({ targetId } = await send('Target.createTarget', { url: 'about:blank', background: true }));
+    targetId = await createIsolatedTarget(send);
+    ownedTargets.set(targetId, null);
     managedViewports.set(targetId, { width: settings.width, height: settings.height, mobile: settings.mobile });
   }
   const { sessionId } = await attach(send, targetId);
@@ -430,6 +445,8 @@ async function capture(settings, send, signal, managedViewports) {
       signal.throwIfAborted();
       return send(method, params, sessionId);
     };
+    // 不可见或后台的标签页拿不到真实焦点，模拟焦点让页面脚本与动画照常运行。
+    await page('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
     const evaluate = async (selector, action) => {
       const { result, exceptionDetails } = await page('Runtime.evaluate', {
         expression: `(${inPage.toString()})(${JSON.stringify(selector)}, ${JSON.stringify(action)})`, returnByValue: true,
@@ -460,6 +477,8 @@ async function capture(settings, send, signal, managedViewports) {
       if (savedViewport) managedViewports.set(targetId, viewport);
     }
     if (settings.url) {
+      // 记录该标签页承载的地址，供同一会话内的后续取材复用。
+      ownedTargets.set(targetId, settings.url.href);
       const { frameTree: { frame } } = await page('Page.getFrameTree');
       const currentUrl = httpUrl(frame.url + (frame.urlFragment ?? ''));
       if (currentUrl?.hostname !== settings.url.hostname && frame.url !== 'about:blank') {
@@ -473,7 +492,7 @@ async function capture(settings, send, signal, managedViewports) {
       }
       if (settings.click) {
         await waitFor(settings.click);
-        await send('Target.activateTarget', { targetId });
+        // 不激活目标标签页：取材在后台或不可见标签里进行，不抢用户窗口焦点。
         const point = await evaluate(settings.click, 'point');
         if (!point) throw new Error('指定控件不可点击或被其他元素遮挡');
         await page('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
@@ -508,7 +527,7 @@ async function capture(settings, send, signal, managedViewports) {
   }
 }
 
-async function captureSession(send, signal, managedViewports) {
+async function captureSession(send, signal, context) {
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity, signal });
   console.log('CDP 取材会话已就绪');
   for await (const line of lines) {
@@ -519,7 +538,7 @@ async function captureSession(send, signal, managedViewports) {
       if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string')) {
         throw new Error('请输入由 capture 参数组成的 JSON 字符串数组');
       }
-      await capture(parseCommand(['capture', ...args], true), send, signal, managedViewports);
+      await capture(parseCommand(['capture', ...args], true), send, signal, context);
     } catch (error) {
       signal.throwIfAborted();
       console.error(`取材失败：${error.message}`);
@@ -544,11 +563,16 @@ async function main() {
   process.once('SIGTERM', cancel);
   try {
     await withBrowser(settings, controller.signal, async send => {
-      const managedViewports = new Map();
-      if (settings.command === 'capture') return capture(settings, send, controller.signal, managedViewports);
-      if (settings.command === 'session') return captureSession(send, controller.signal, managedViewports);
-      const tabs = await webTargets(send);
-      console.log(JSON.stringify(tabs.map(tab => ({ id: tab.id, title: tab.title, origin: tab.url.origin })), null, 2));
+      const context = { viewports: new Map(), owned: new Map() };
+      try {
+        if (settings.command === 'capture') return await capture(settings, send, controller.signal, context);
+        if (settings.command === 'session') return await captureSession(send, controller.signal, context);
+        const tabs = await webTargets(send);
+        console.log(JSON.stringify(tabs.map(tab => ({ id: tab.id, title: tab.title, origin: tab.url.origin })), null, 2));
+      } finally {
+        // 连接关闭前清掉本次自建的标签页，不给用户留残留页面。
+        await releaseTargets(send, context.owned);
+      }
     });
   } finally {
     process.removeListener('SIGINT', cancel);
