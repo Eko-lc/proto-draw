@@ -9,7 +9,8 @@
  *       proto-draw 产物（含 pd-stage / webtool 按钮 / 任一标记）缺块即报错，
  *       非产物才降级为提示
  *   E2  mermaid 块位于 draw 块之前
- *   E3  shot 标记块成对、data-src 存在、图片文件真实存在、已注入（非空 img）
+ *   E3  shot 标记块成对、data-src 存在且只写 screenshots/xxx（截图限定在
+ *       {workdir}/{slug}/screenshots/，拒绝绝对路径与 ../）、图片文件真实存在、已注入（非空 img）
  *   E4  站点 .pd-site：data-site 唯一，首站「需求说明-PRD」默认打开，后接 ≥1 个 proto 站
  *   E5  每个 proto 站内部有对应 .pd-doc.prd-panel-wrap[data-site] 功能概览，
  *       并以 .prd-panel 渲染；至少含「功能说明」一节
@@ -108,6 +109,12 @@ while ((m2 = shotRe.exec(html)) !== null) {
   const attrs = m2[1] || '';
   const src = (attrs.match(/data-src="([^"]+)"/) || [])[1];
   if (!src) { err('shot 标记缺 data-src'); continue; }
+  /* 截图落盘纪律：只允许 screenshots/ 下的相对路径（{workdir}/{slug}/screenshots/） */
+  const srcNorm = src.trim().replace(/\\/g, '/');
+  if (!srcNorm.startsWith('screenshots/') || srcNorm.includes('..')) {
+    err(`截图必须在 {workdir}/{slug}/screenshots/ 下，data-src 只写 screenshots/xxx：${src}`);
+    continue;
+  }
   const endIdx = html.indexOf(shotEnd, m2.index + m2[0].length);
   if (endIdx === -1) { err(`shot 标记（${src}）缺 end 标记`); continue; }
   const inner = html.slice(m2.index + m2[0].length, endIdx);

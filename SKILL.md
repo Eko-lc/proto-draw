@@ -21,11 +21,15 @@ description: >
 ## 产物形态
 
 ```
-{workdir}/{slug}/
+{workdir}/{slug}/                 # slug = 中文需求名，如「门店请货单」
 ├── PRD.md               # 门禁产物（六章结构，见 references/prd-document.md）
 ├── index.html           # 自包含原型入口（需求说明-PRD / 原型+功能概览）
-└── screenshots/         # 原网页截图和取材证据（按设计需要）
+└── screenshots/         # 唯一的截图目录：原网页截图与取材证据（含同名 .json）
 ```
+
+**目录名（slug）一律用中文需求名**：`{workdir}/门店请货单/`、`{workdir}/商户注册-企业入网/`。不转拼音、不写英文、不用 kebab-case；只把空格和标点换成分隔符（`-` 或 `·`）。同一 workdir 下重名时追加版本后缀（`-v2`）或日期，不要另起英文目录。
+
+**截图只能落 `{workdir}/{slug}/screenshots/`。** 取材前先建好这个目录；`--out` 与 shot 的 `data-src` 都以此为准。禁止落在 `/tmp`、桌面、Downloads、`{workdir}/screenshots/`（与 slug 平级）或任何 slug 之外的路径——那些图会随着会话清理丢失，后续迭代就没有编辑源了。
 
 左侧导航首项固定为 **「需求说明-PRD」**，首次打开默认显示 PRD。后续菜单按业务流程展示各原型站。
 右侧随导航切换为完整 PRD 或「原型图 + 同页功能概览」。业务流程、关键时序和跨页面规则统一写进 PRD。
@@ -34,7 +38,7 @@ description: >
 
 ### 第 1 步：理解输入
 
-先确定谁要完成什么任务，以及怎样判断任务完成。有原网页时，优先沿用同域标签页，只查看能影响本次设计的页面或状态。需要日常 Chrome 的登录态时，通过已授权的 `cdp-share` 取材，各次任务共用代理持有的连接。将相关事实与设计决定写入 PRD。[CDP 取材流程](references/web-reference-cdp.md)
+先确定谁要完成什么任务，以及怎样判断任务完成。有原网页时，优先沿用同域标签页，只查看能影响本次设计的页面或状态。需要日常 Chrome 的登录态时，通过已授权的 `cdp-share` 取材，各次任务共用代理持有的连接。**取材前先定中文 slug 并建好 `{workdir}/{slug}/screenshots/`**，所有截图与布局 JSON 只落这里。将相关事实与设计决定写入 PRD。[CDP 取材流程](references/web-reference-cdp.md)
 
 **有原图或改既有功能页面时，先列改动清单再动笔**：逐个列出新增 / 修改 / 删除的元素（一个元素一条），作为 PRD 与图上标注的同一份底稿。漏项意味着评审看不到改动，等同于没画。
 
@@ -43,7 +47,7 @@ description: >
 1. 按 [`references/prd-document.md`](references/prd-document.md) 的六章骨架写 PRD：
    - **必要**：需求概述（背景、目标、覆盖范围）、功能详细说明、验收标准
    - **视需求**：业务流程（mermaid）、待确认事项、补充——按判定口径取舍，不写「暂无」占位
-2. 落盘 `{workdir}/{slug}/PRD.md`
+2. 落盘 `{workdir}/{slug}/PRD.md`（目录名用中文需求名，先建 `screenshots/` 备用）
 3. 在对话中向用户展示 PRD 全文（或关键章节），**明确请求确认**
 
 ### 第 3 步：等待确认（GATE 后半）
@@ -116,7 +120,19 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 ## 路径约定
 
 `<SKILL>` 指本 skill 所在目录，系统级安装位置为 `~/.agents/skills/proto-draw/`。  
-产物目录由用户指定，默认建议 `{workdir}/{slug}/`。
+产物目录由用户指定根目录 `{workdir}`，其下**每个需求一个中文名目录** `{workdir}/{slug}/`。
+
+| 项 | 规则 | 示例 |
+|---|---|---|
+| slug | **中文需求名**，不带设备、日期、英文后缀 | `门店请货单`、`商户注册-企业入网` |
+| PRD | 固定文件名 `PRD.md` | `{workdir}/门店请货单/PRD.md` |
+| 原型入口 | 固定文件名 `index.html` | `{workdir}/门店请货单/index.html` |
+| 截图 | 只能放 `{workdir}/{slug}/screenshots/`，文件名 kebab-case | `{workdir}/门店请货单/screenshots/order-list.png` |
+| 引用写法 | shot 的 `data-src` 固定写相对路径 `screenshots/xxx.png`；不接受绝对路径与 `../` | `data-src="screenshots/order-list.png"` |
+
+- 取材命令的 `--out` 必须落在该 `screenshots/` 目录，否则 `capture-reference.mjs` 直接报错
+- 截图源图必须留在 `screenshots/` 内：注入只把它转成 base64，产物分发可离线，但迭代改图要靠这份源文件
+- 站点 id、锚点仍用 kebab / `p1 p2` 等 ASCII 形式，只有目录名要求中文
 
 ## 核心能力速查
 
@@ -175,3 +191,4 @@ node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html
 11. 原型内容溢出时先在框内双向滚动，标题栏/状态栏/tabbar 相对原型框固定；框内到边缘后，同方向继续滚动整个右侧原型面板
 12. 网页工具只作用于右侧原型窗口（`.macos-window` / `.mobile-frame`）；左栏、PRD、功能概览和页面外壳不可选、不可改
 13. **动态文案只在 `#pd-copy` 写一次**，脚本经 `pdCopy(key, vars)` 读取；`<script>` 内不得再硬编码同一句中文——那是改不到、也不会随保存更新的第二份副本
+14. **产物目录用中文需求名**（`{workdir}/门店请货单/`），不转拼音、不写英文目录；截图只能放 `{workdir}/{slug}/screenshots/`，`data-src` 只写 `screenshots/xxx`，不进 `/tmp`、桌面或 slug 外的位置

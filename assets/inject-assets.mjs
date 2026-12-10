@@ -22,7 +22,8 @@
  * shot 块（原图对照，可多次出现）：
  *   <!-- @proto-draw:shot:start data-src="screenshots/home.png" data-alt="主页现状截图" -->
  *   <!-- @proto-draw:shot:end -->
- *   - data-src 相对本 HTML（惯例存 {html同目录}/screenshots/）；源图落盘是后续迭代的编辑源
+ *   - data-src 固定为相对路径 screenshots/xxx（截图只放 {workdir}/{slug}/screenshots/，slug 用中文需求名）；源图落盘是后续迭代的编辑源
+ *   - 绝对路径、../ 逃逸、其他目录一律硬错误：该文件不写入，exit 1
  *   - 缺图 / 缺 end 是硬错误：该文件不写入，exit 1
  *
  * 用法（可混填文件与目录，目录递归收集 *.html）：
@@ -93,6 +94,13 @@ function injectShots(htmlPath, html) {
     }
 
     const imgPath = resolve(baseDir, srcMatch[1]);
+    /* 截图落盘纪律：data-src 只允许 screenshots/ 下的相对路径（{workdir}/{slug}/screenshots/） */
+    const srcRaw = srcMatch[1].trim().replace(/\\/g, '/');
+    if (!srcRaw.startsWith('screenshots/') || srcRaw.includes('..')) {
+      console.error(`✗ ${htmlPath}: data-src 必须写成 screenshots/xxx（截图限定在 {workdir}/{slug}/screenshots/），当前为 ${srcMatch[1]}`);
+      broken = true;
+      continue;
+    }
     const mime = SHOT_MIME[extname(imgPath).toLowerCase()];
     if (!mime) {
       console.error(`✗ ${htmlPath}: 不支持的截图格式 ${extname(imgPath) || '(无扩展名)'}，支持 ${Object.keys(SHOT_MIME).join(' / ')}（${imgPath}）`);

@@ -76,7 +76,9 @@
 
 ## F. 网页取材与原图
 
-- [ ] 截图已复制到 `screenshots/`，单张 ≤600KB
+- [ ] 产物目录为**中文需求名** `{workdir}/{slug}/`（如 `门店请货单`），不是英文、拼音或 kebab-case
+- [ ] 截图只存在于 `{workdir}/{slug}/screenshots/`，未散落 `/tmp`、桌面、Downloads 或 `{workdir}/screenshots/`，单张 ≤600KB
+- [ ] `data-src` 全部为 `screenshots/xxx` 相对路径，无绝对路径、无 `../`（validate.js E3 拦截）
 - [ ] 已核对设计沿用的来源约束与交互，所选原图对照可打开
 - [ ] 同站截图选的是最能说明设计变化的状态（能看到改动前的原貌）
 - [ ] 有原图的站已判定 revise / copy：改则逐个元素做改动标注，纯复刻则标 `data-orig-mode="copy"`
@@ -86,7 +88,7 @@
 
 ## G. 工具链
 
-- [ ] `node <SKILL>/scripts/validate.js {out}/index.html` → **0 错误**
+- [ ] `node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html` → **0 错误**（slug 为中文需求名）
 - [ ] 浏览器直接打开（file:// 双击）无控制台报错；PRD 中的 Mermaid 渲染出 SVG 而非空白
 - [ ] 交付时 `present_files` 打开 `index.html`，附四行使用说明（跟流程走 / 双击编辑 / 网页工具 / 保存到原件与另存为）
 

@@ -316,13 +316,14 @@ proto-gen 的 `section-label + macos-window / mobile-frame + prd-panel` 单元�
 
 | 项 | 格式 | 示例 |
 |---|---|---|
+| 产物目录 slug | **中文需求名**，不转拼音、不写英文 | `{workdir}/门店请货单/` |
 | data-site / id | `p1` `p2`…（PRD 固定为 `prd`） | `data-site="p3"` / `id="site-p3"` |
 | data-title | `{名称}-{编号} {短标题}` | `请货单-01 列表页` |
 | data-group | 同组原型共用的分组名 | `桌面端` |
 | data-device | `desktop`（可省略）/ `mobile` | `data-device="mobile"` |
 | section-label | `{名称}-{编号}` | `请货单-02` |
 | 变体编号 | `{名称}-02-编辑`（同页不同形态，不占主序号） | `请货单-02-确认` |
-| 原图文件名 | kebab-case，存 `screenshots/` | `order-list-home.png` |
+| 原图文件名 | kebab-case，只能存 `{workdir}/{slug}/screenshots/` | `screenshots/order-list-home.png` |
 
 ## data-edit 可编辑体系
 
@@ -424,11 +425,11 @@ text: '确认授权「' + name + '」引用商品中台全部商品？'
 ## 生成时的顺序清单
 
 1. `PRD.md` 已确认，或用户已明确授权直接绘制。
-2. 复制骨架到 `{out}/index.html`，首站为默认激活的「需求说明-PRD」，随后为各原型站。
+2. 复制骨架到 `{workdir}/{slug}/index.html`（slug 用中文需求名），首站为默认激活的「需求说明-PRD」，随后为各原型站。
 3. 给 PRD 的流程节点补 `click` 跳站，更新 PRD.md 后同步全文到 `#pd-prd-source`，转义脚本闭合标签。
 4. 用 shared.css 组件和真实示例数据绘制原型。逐项检查控件和文案的必要性，再把业务规则和交互细节写进同页 `.prd-panel`。弹窗 / 提示 / 拼接文案写进 `#pd-copy`（排在业务脚本之前），脚本用 `pdCopy(key, vars)` 读取。
 5. **有原图或改既有页面**：先列改动清单（新增/修改/删除逐项编号，一个元素一条），再逐个元素挂 `data-change` + `data-change-kind`，功能概览写「改动 N · 新增/修改/删除 {元素}」条目。复刻无改动标 `data-orig-mode="copy"`，无原图的改版站标 `data-revise`。
 6. 导览从 PRD 出发，按业务顺序逐图。
-7. 有原图时将截图放进 `screenshots/` 并添加 shot 标记块。
-8. 注入：`node <SKILL>/assets/inject-assets.mjs {out}/index.html`
-9. 校验：`node <SKILL>/scripts/validate.js {out}/index.html`，0 错误才交付。
+7. 有原图时将截图放进 `{workdir}/{slug}/screenshots/`，`data-src` 只写 `screenshots/xxx`（不得写绝对路径或 `../`），并添加 shot 标记块。
+8. 注入：`node <SKILL>/assets/inject-assets.mjs {workdir}/{slug}/index.html`
+9. 校验：`node <SKILL>/scripts/validate.js {workdir}/{slug}/index.html`，0 错误才交付。

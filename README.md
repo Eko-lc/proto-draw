@@ -7,7 +7,7 @@ PRD 先行的可交互高保真原型绘制工具。给一个业务目标，产�
 | 项 | 说明 |
 |---|---|
 | 形态 | Agent Skill（`SKILL.md` + `assets/` + `scripts/` + `references/`） |
-| 产物 | `{slug}/index.html` 单文件自包含，约 3.8–4.0MB（内联 mermaid） |
+| 产物 | `{workdir}/{中文需求名}/index.html` 单文件自包含，约 3.8–4.0MB（内联 mermaid）；截图只在同目录 `screenshots/` |
 | 依赖 | Node.js ≥ 22；无 npm 依赖，无 `package.json` |
 | 支持设备 | macOS 桌面原型 1460×910、移动原型 390×844 |
 | 第三方许可 | `assets/vendor/LICENSE.proto-gen`、`scripts/vendor/LICENSE.web-access`、mermaid MIT |
@@ -110,25 +110,27 @@ export SKILL="$PWD/proto-draw"
 ```
 你：帮我画「门店请货单」的移动端原型，要能筛选、能新建、能审核
 
-Agent：先读需求 → 落盘 prd/PRD.md → 贴出全文请求确认   ← 门禁
+Agent：先读需求 → 落盘 ~/work/门店请货单/PRD.md → 贴出全文请求确认   ← 门禁
 你：确认
 Agent：规划站点（PRD + 请货单-01/02/03）→ 写 index.html
        → 注入 → 校验 → 打开预览
 ```
 
-产物目录约定：
+产物目录约定（**目录名一律中文需求名**，不转拼音、不写英文）：
 
 ```
-{workdir}/{slug}/
+{workdir}/{中文需求名}/          # 例：~/work/门店请货单/
 ├── PRD.md               # 六章结构，确认后状态改为「已确认」
 ├── index.html           # 自包含原型入口
-└── screenshots/         # 原网页截图与取材证据（按需）
+└── screenshots/         # 唯一截图目录：原网页截图与同名布局 JSON（按需）
 ```
+
+截图落盘是硬约束：取材 `--out` 的父目录必须是 `screenshots`（否则 `capture-reference.mjs` 报错退出），HTML 里 `data-src` 只写 `screenshots/xxx`（绝对路径与 `../` 会被注入脚本和 `validate.js` 拦截）。图散在 `/tmp`、桌面或 `{workdir}/screenshots/` 都会在会话清理后丢失，后续迭代就没了编辑源。
 
 ### 4.2 手工走完三步（脚本层）
 
 ```bash
-SLUG=~/work/demo
+SLUG=~/work/门店请货单        # 中文需求名
 
 # 1) 写骨架：六对标记块留空，站点内容写在数据区
 #    模板见 references/page-skeleton.md
@@ -163,8 +165,9 @@ node "$SKILL/scripts/capture-reference.mjs" capture \
   --out "$SLUG/screenshots/list.jpg"
 
 # 连续多步：从 stdin 逐行发 JSON，共用同一个标签页
+# --out 必须是绝对路径且父目录名为 screenshots
 node "$SKILL/scripts/capture-reference.mjs" session
-["--url","https://orders.example/list","--click",".open-filters","--wait-for","[role=dialog]","--out","screenshots/filters.jpg"]
+["--url","https://orders.example/list","--click",".open-filters","--wait-for","[role=dialog]","--out","/Users/me/work/门店请货单/screenshots/filters.jpg"]
 ```
 
 `--select 'dialog, dialog button'` 可额外抓取元素的边界、字体、颜色与控件状态，用来对齐现有设计规范。取材产物只作设计参考，默认不整页复刻。
@@ -221,7 +224,7 @@ validate.js（0 错误门禁）──────────┘
 
 `inject-assets.mjs` 只替换标记**之间**的内容，标记外的手写样式永远不被碰。由此得到两个好处：一是单一源——改 `assets/` 再重跑，全部原型一致；二是可 diff——注入块之外才是本次需求真正的改动。
 
-顺序约束是硬性的：`mermaid` 必须在 `draw` 之前，后者启动时要用 `window.mermaid`。`shot` 块可多次出现，`data-src` 相对 HTML 定位，单图 >600KB 直接拒注入（提示先 `sips -Z 1600` 压）。缺 `end`、缺图、格式不支持都是硬错误，该文件不写入，避免产出半成品。
+顺序约束是硬性的：`mermaid` 必须在 `draw` 之前，后者启动时要用 `window.mermaid`。`shot` 块可多次出现，`data-src` 固定写 `screenshots/xxx`（截图只在 `{workdir}/{中文需求名}/screenshots/`，绝对路径和 `../` 直接拒注入），单图 >600KB 直接拒注入（提示先 `sips -Z 1600` 压）。缺 `end`、缺图、格式不支持、路径越界都是硬错误，该文件不写入，避免产出半成品。
 
 六个块缺一不可，但**只有 `shot` 会按需出现**：判定为 proto-draw 产物（含 `pd-stage` 外壳、webtool 按钮或任一标记）时，脚本会按固定顺序自动补全缺失的标记块并打印警告，随后逐块断言；`webtool` 块内必须真的含 `pd-webtool` 引擎定义，否则退出码非 0。这样漏写 `webtool` 时重跑注入即可修好，而不是点开工具才发现资源没注入。
 
@@ -254,6 +257,10 @@ validate.js（0 错误门禁）──────────┘
 | 控制台 `mermaid is not defined` | `draw` 块在 `mermaid` 块之前 | 交换两对标记顺序，重跑注入（E2 会拦） |
 | 注入报「下载 mermaid 失败」 | 无网络且 `assets/vendor/` 缺失 | 手动 `curl -sL https://unpkg.com/mermaid@11.17.2/dist/mermaid.min.js -o assets/vendor/mermaid.min.js` |
 | 注入报「截图超过 600KB」 | 原图未压缩 | `sips -Z 1600 -s format jpeg in.png --out out.jpg`，再重跑 |
+| 注入报「data-src 必须写成 screenshots/xxx」 | 截图不在 `{workdir}/{slug}/screenshots/`，或写了绝对路径 / `../` | 把图移进该目录，`data-src` 改成 `screenshots/xxx`，重跑注入 |
+| `capture` 报「--out 必须落在 …/screenshots/」 | 输出目录不是 `screenshots`（如 `/tmp`、桌面） | 先 `mkdir -p "$SLUG/screenshots"`，用绝对路径 `--out "$SLUG/screenshots/xxx.png"` |
+| validate 报「截图必须在 {workdir}/{slug}/screenshots/ 下」 | `data-src` 路径越界（旧产物散落的图） | 同上：图移进 `screenshots/`，改 `data-src` |
+| 目录名要不要拼音/英文 | **不要** | 用中文需求名建目录（`门店请货单`），只有站点 id / 锚点用 ASCII |
 | 注入报「本文件未写入」 | `shot` 块缺 `end`、缺 `data-src` 或图片不存在 | 按报错行修标记；脚本故意不落盘，避免半成品 |
 | 校验报「mermaid 源码内含未转义 `</script>`」 | 内嵌 script 被提前截断 | 在源码里写成 `<\/script` 形态 |
 | 校验报 E11 跳转无效 | `data-goto` 或 mermaid `click` 指向不存在的 `#site-*` | 先建站再连线；分支必须映射真实站点 |

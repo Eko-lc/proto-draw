@@ -24,12 +24,18 @@
 - 浮层底部固定提示：**「截图仅作对照 · 原型为新绘制」**
 - 每站按评审需要选一张代表截图。同站演示的主页和弹窗可选其中最能说明设计变化的状态。
 
-## 截图落盘纪律（沿 proto-gen）
+## 截图落盘纪律（强制）
 
-1. **复制**截图到 `{html同目录}/screenshots/`，kebab-case 命名（如 `order-list-home.png`）
-2. 体积预算 **600KB/张**：超了先压缩（macOS：`sips -Z 1600 -s format jpeg 原图.png`），注入脚本超限直接拒绝
-3. 源图必须落盘——它是后续迭代的编辑源，换图后重跑注入即刷新
-4. 支持格式：png / jpg / jpeg / webp / gif
+截图的**唯一合法位置**是 `{workdir}/{slug}/screenshots/`，其中 `slug` 为中文需求名（如 `{workdir}/门店请货单/screenshots/`）。取材前先建好该目录；`capture-reference.mjs --out` 的父目录不是 `screenshots` 时会直接报错退出。
+
+1. **落盘仅此一处**：`{workdir}/{slug}/screenshots/`，kebab-case 命名（如 `order-list-home.png`）；同名 `.json` 布局证据也留在这里
+2. **禁止**落 `/tmp`、桌面、Downloads、`{workdir}/screenshots/`（与 slug 平级）、HTML 同级的其他子目录——图会随临时目录清理丢失，后续迭代失去编辑源
+3. `data-src` 只写相对路径 `screenshots/xxx.png`；绝对路径和 `../` 逃逸都会被注入脚本判为硬错误
+4. 体积预算 **600KB/张**：超了先压缩（macOS：`sips -Z 1600 -s format jpeg 原图.png`），注入脚本超限直接拒绝
+5. 源图必须留在 `screenshots/`——它是后续迭代的编辑源，换图后重跑注入即刷新
+6. 支持格式：png / jpg / jpeg / webp / gif
+
+> 旧产物升级：若历史截图散在别处（`/tmp`、桌面、`{html同目录}` 根目录），先 `mv` 到 `{workdir}/{slug}/screenshots/`，再把 `data-src` 改成 `screenshots/xxx`，最后重跑注入。validate.js 会拦下不在该目录的引用。
 
 ## shot 标记块写法
 
@@ -42,7 +48,7 @@
 </div>
 ```
 
-- `data-src`：相对本 HTML 的路径；`data-alt`：可选，无障碍描述
+- `data-src`：相对本 HTML 的 `screenshots/xxx` 路径（截图目录固定为 `{workdir}/{slug}/screenshots/`）；`data-alt`：可选，无障碍描述
 - 注入脚本把图片读成 data URI 内嵌 → 产物仍是**自包含单文件**（双击可开、可转发）
 - 缺图 / 缺 end 标记是硬错误：注入脚本 exit 1，该文件不写入
 - 按钮与截图**必须成对**：有 `.pd-orig-img` 必须有 `[data-pd-orig-btn]`（validate.js 拦截不成对）
@@ -97,6 +103,8 @@
 | 「原图」按钮不显示 | 该站没写 `.pd-orig-img` 块，或 shot 未注入 | 检查 shot 标记块 + 注入日志有没有 `shot×N` |
 | 点击浮层空白 | `data-src` 指向的图不存在 | 注入脚本会报 `截图文件不存在`，按报错路径补图 |
 | 浮层图极小 | 原图本身分辨率低 | 换高清截图重新注入 |
+| 注入报 `data-src 必须写成 screenshots/xxx` | 截图路径不在 `{workdir}/{slug}/screenshots/`，或写了绝对路径 / `../` | 把图移进该目录，`data-src` 改成 `screenshots/xxx`，重跑注入 |
+| validate 报「截图不在 screenshots/ 目录」 | 同上，引用越界 | 同上；目录名 slug 用中文需求名 |
 | 红框徽章位置错乱 | 挂点元素被外层 transform/裁切 | 换挂点到更外层常规流容器 |
 | 红框在常驻模式下只露一部分 | 挂点在 overflow 容器内 | 属预期：内描边保证可辨；需要完整框就换到外层容器 |
 | validate 报「改版站没有任何改动标注」 | 有原图/`data-revise` 但逐个元素没挂 `data-change` | 按改动清单逐个补挂点与「改动 N」条目 |

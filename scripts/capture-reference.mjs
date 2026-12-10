@@ -3,17 +3,18 @@
 import { spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { createCdpConnection } from './vendor/cdp-connection.mjs';
 
 const USAGE = `用法（Node.js 22+）
-  node capture-reference.mjs capture --url URL --out screenshots/list.png
+  # --out 必须落在 {workdir}/{slug}/screenshots/（slug 用中文需求名）
+  node capture-reference.mjs capture --url URL --out "~/work/门店请货单/screenshots/list.png"
   node capture-reference.mjs session [--cdp URL | --browser-data DIR | --chrome PATH]
   node capture-reference.mjs tabs [--cdp URL | --browser-data DIR]
-  node capture-reference.mjs capture --cdp http://127.0.0.1:9333 --target ID --out screenshots/dialog.jpg
+  node capture-reference.mjs capture --cdp http://127.0.0.1:9333 --target ID --out "~/work/门店请货单/screenshots/dialog.jpg"
 
 通用选项
   --cdp URL            共享代理的本机 HTTP 或 browser WebSocket 地址
@@ -88,6 +89,14 @@ function parseCommand([command, ...args], inSession = false) {
   const extension = extname(output);
   const format = { '.png': 'png', '.jpg': 'jpeg', '.jpeg': 'jpeg' }[extension.toLowerCase()];
   if (!format) throw new Error('--out 需要 .png、.jpg 或 .jpeg 文件名');
+  /* 截图落盘纪律：只允许 {workdir}/{slug}/screenshots/，避免散落到 CWD、/tmp、桌面后丢失编辑源 */
+  const outputDir = dirname(output);
+  if (basename(outputDir) !== 'screenshots') {
+    throw new Error(
+      `--out 必须落在 {workdir}/{slug}/screenshots/ 下（slug 用中文需求名），当前目录为 ${outputDir}\n` +
+      '例：--out "~/work/门店请货单/screenshots/order-list.png"（先 mkdir -p 该目录）',
+    );
+  }
   return {
     command, ...browser, target: values.target, output, format,
     evidence: output.slice(0, -extension.length) + '.json',
